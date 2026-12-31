@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -67,22 +69,29 @@ internal fun GesturePlayer(model: StyledPlayerModel, actions: StyledPlayerAction
         Modifier.fillMaxSize().background(scheme.surface).navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp)) {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             StyleIconButton(
                 actions.onCollapse, painterResource(R.drawable.rounded_keyboard_arrow_down_24),
                 stringResource(R.string.player_cd_collapse),
                 container = scheme.secondaryContainer, content = scheme.onSecondaryContainer, iconSize = 26.dp,
             )
-            FilledTonalButton(
-                onClick = actions.onLyrics,
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.align(Alignment.Center).height(44.dp),
-            ) {
-                Icon(Icons.Rounded.Lyrics, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.player_action_lyrics))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                FilledTonalButton(
+                    onClick = actions.onLyrics,
+                    shapes = ButtonDefaults.shapes(),
+                    contentPadding = PaddingValues(horizontal = 14.dp),
+                    modifier = Modifier.height(44.dp),
+                ) {
+                    Icon(Icons.Rounded.Lyrics, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.player_action_lyrics), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
-            Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HapticsButton(model, actions, scheme.secondaryContainer, scheme.onSecondaryContainer, scheme.primary, scheme.onPrimary)
                 SongOptionsButton(actions, scheme.secondaryContainer, scheme.onSecondaryContainer)
                 QueueButton(actions, scheme.secondaryContainer, scheme.onSecondaryContainer)

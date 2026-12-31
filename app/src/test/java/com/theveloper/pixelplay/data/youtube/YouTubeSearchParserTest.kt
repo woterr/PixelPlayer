@@ -50,9 +50,9 @@ class YouTubeSearchParserTest {
         assertThat(video.album).isNull()
         assertThat(video.albumBrowseId).isNull()
 
-        val onAlbumPage = parse("""{"text":"612M plays"}""", "UClp")
+        val onAlbumPage = parse("""{"text":"3:05"},{"text":" • "},{"text":"612M plays"}""", "UClp")
         assertThat(onAlbumPage.artists).isEmpty()
-        assertThat(onAlbumPage.artist).isNotEqualTo("612M plays")
+        assertThat(onAlbumPage.artist).isEqualTo("Unknown artist")
     }
 
     @Test
