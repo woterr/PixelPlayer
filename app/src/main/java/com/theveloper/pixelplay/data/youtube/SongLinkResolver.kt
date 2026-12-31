@@ -21,12 +21,17 @@ class SongLinkResolver @Inject constructor(
 
     suspend fun resolve(song: Song): Link {
         directLink(song)?.let { return it }
-        val query = "${song.title} ${song.displayArtist}".trim()
-        // searchSongs already swallows network errors into an empty list.
-        val match = bestMatch(song.title, song.displayArtist, song.duration, innerTube.searchSongs(query, limit = 10))
-        return match?.let { Link("https://music.youtube.com/watch?v=${it.videoId}", isExact = true) }
+        return matchVideoId(song)?.let { Link("https://music.youtube.com/watch?v=$it", isExact = true) }
             ?: Link(SongShareLinks.youtubeSearchUrl(song), isExact = false)
     }
+
+    /** The YouTube counterpart of a local or cloud song, or null when nothing matches closely. */
+    suspend fun matchVideoId(song: Song): String? =
+        match(song.title, song.displayArtist, song.duration)?.videoId
+
+    suspend fun match(title: String, artist: String, durationMs: Long): YouTubeTrack? =
+        // searchSongs already swallows network errors into an empty list.
+        bestMatch(title, artist, durationMs, innerTube.searchSongs("$title $artist".trim(), limit = 10))
 
     internal companion object {
         private const val DURATION_TOLERANCE_MS = 4_000L

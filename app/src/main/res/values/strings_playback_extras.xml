@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="extras_section_queue">Queue and streaming</string>
+    <string name="extras_autoplay_title">Autoplay similar songs</string>
+    <string name="extras_autoplay_subtitle">Keeps the music going when the queue ends. Turns off while repeat is on.</string>
+    <string name="extras_cache_title">Keep streamed songs</string>
+    <string name="extras_cache_subtitle">Songs played again use no data, even offline. The next song is loaded ahead.</string>
+    <string name="extras_cache_off">Off</string>
+    <string name="extras_cache_mb">%1$d MB</string>
+    <string name="extras_cache_gb">%1$d GB</string>
+    <string name="extras_cache_clear_title">Clear streamed songs</string>
+    <string name="extras_cache_clear_subtitle">Using %1$s</string>
+    <string name="extras_preload_title">Load whole songs on mobile data</string>
+    <string name="extras_preload_subtitle">When off, only the start of the next song is loaded ahead on mobile data.</string>
+    <string name="extras_section_sound">Speed and sound</string>
+    <string name="extras_speed_title">Speed</string>
+    <string name="extras_pitch_title">Pitch</string>
+    <string name="extras_reset_speed_title">Reset speed and pitch</string>
+    <string name="extras_reset_speed_subtitle">Back to normal playback</string>
+    <string name="extras_skip_silence_title">Skip silence</string>
+    <string name="extras_skip_silence_subtitle">Shortens silent parts inside songs</string>
+    <string name="extras_sponsorblock_title">Skip non-music parts</string>
+    <string name="extras_sponsorblock_subtitle">Jumps over talking and ads in music videos, using the SponsorBlock community database</string>
+    <string name="extras_haptics_title">Music haptics</string>
+    <string name="extras_haptics_subtitle">The phone vibrates with the music. Uses more battery.</string>
+    <string name="extras_haptics_unsupported">This phone cannot turn music into haptics</string>
+</resources>

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.media3.common.MediaItem
 import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.data.model.Song
+import com.theveloper.pixelplay.data.youtube.YouTubeRepository
 import com.theveloper.pixelplay.utils.MediaItemBuilder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -17,7 +18,8 @@ import javax.inject.Singleton
  */
 @Singleton
 class MediaMapper @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val youTubeRepository: YouTubeRepository,
 ) {
     fun resolveSongFromMediaItem(mediaItem: MediaItem): Song? {
         val metadata = mediaItem.mediaMetadata
@@ -26,6 +28,15 @@ class MediaMapper @Inject constructor(
         val contentUri = extras?.getString(MediaItemBuilder.EXTERNAL_EXTRA_CONTENT_URI)
             ?: mediaItem.localConfiguration?.uri?.toString()
             ?: return null
+
+        // A YouTube item carries its artist and album pages, which a plain mapping would lose.
+        if (contentUri.startsWith("ytmusic://")) {
+            youTubeRepository.songFromUri(
+                contentUri = contentUri,
+                artworkUrl = metadata.artworkUri?.toString(),
+                durationMs = extras?.getLong(MediaItemBuilder.EXTERNAL_EXTRA_DURATION) ?: 0L,
+            )?.let { return it }
+        }
 
         val title = metadata.title?.toString()?.takeIf { it.isNotBlank() }
             ?: context.getString(R.string.common_unknown_track)

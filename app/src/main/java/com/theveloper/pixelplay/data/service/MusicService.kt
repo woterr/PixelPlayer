@@ -168,6 +168,8 @@ class MusicService : MediaLibraryService() {
     @Inject
     lateinit var listeningStatsTracker: ListeningStatsTracker
     @Inject
+    lateinit var playbackExtras: com.theveloper.pixelplay.data.playback.PlaybackExtrasController
+    @Inject
     lateinit var youTubeRepository: com.theveloper.pixelplay.data.youtube.YouTubeRepository
     @Inject
     @AppScope
@@ -267,6 +269,7 @@ class MusicService : MediaLibraryService() {
         // JSON+DataStore rewrite on every Media3 event (track transition fires 3-4 listeners
         // within ~200ms) is unnecessary work. 1500ms coalesces those without harming restore.
         private const val PLAYBACK_SNAPSHOT_DEBOUNCE_MS = 1500L
+        private const val PLAYING_SNAPSHOT_INTERVAL_MS = 15_000L
         private const val MEDIA_SESSION_BUTTON_DEBOUNCE_MS = 250L
         private const val DEFERRED_SERVICE_STARTUP_WORK_DELAY_MS = 1_000L
         private const val PAUSED_RESTORE_PREPARE_QUEUE_LIMIT = 50
@@ -847,6 +850,24 @@ class MusicService : MediaLibraryService() {
                 }
             }
 
+            /** Play pressed on a headset, or on the system's media card, with nothing loaded. */
+            override fun onPlaybackResumption(
+                mediaSession: MediaSession,
+                controller: MediaSession.ControllerInfo,
+                isForPlayback: Boolean,
+            ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = serviceScope.future {
+                val snapshot = userPreferencesRepository.getPlaybackQueueSnapshotOnce()
+                val items = snapshot?.items.orEmpty().mapNotNull(::buildMediaItemFromSnapshot)
+                if (snapshot == null || items.isEmpty()) throw UnsupportedOperationException("No saved queue")
+                val index = snapshot.currentIndex.coerceIn(items.indices)
+                MediaSession.MediaItemsWithStartPosition(
+                    // The media card only shows the current song.
+                    if (isForPlayback) items else listOf(items[index]),
+                    if (isForPlayback) index else 0,
+                    snapshot.currentPositionMs.coerceAtLeast(0L),
+                )
+            }
+
             override fun onAddMediaItems(
                 mediaSession: MediaSession,
                 controller: MediaSession.ControllerInfo,
@@ -926,6 +947,15 @@ class MusicService : MediaLibraryService() {
                 if (mediaSession?.player?.hasForegroundPlaybackIntent() != true) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                 }
+            }
+        }
+        playbackExtras.start(serviceScope)
+        serviceScope.launch {
+            // A reboot or a killed process gives no last chance to save, so the position is
+            // written down while playing.
+            while (true) {
+                delay(PLAYING_SNAPSHOT_INTERVAL_MS)
+                if (engine.masterPlayer.isPlaying) persistPlaybackSnapshot()
             }
         }
         serviceScope.launch {
@@ -1336,6 +1366,7 @@ class MusicService : MediaLibraryService() {
         override fun onPlaybackStateChanged(playbackState: Int) {
             Timber.tag(TAG).d("Playback state changed: $playbackState")
             if (playbackState == Player.STATE_ENDED) {
+                playbackExtras.onQueueChanged()
                 listeningStatsTracker.finalizeCurrentSession()
                 val mediaItem = (mediaSession?.player ?: engine.masterPlayer).currentMediaItem
                 getNavidromeId(mediaItem)?.let { navidromeId ->
@@ -1357,6 +1388,7 @@ class MusicService : MediaLibraryService() {
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
             widgetUpdateManager.requestFullUpdate(true)
             schedulePlaybackSnapshotPersist(immediate = timeline.isEmpty)
+            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED && !timeline.isEmpty) playbackExtras.onQueueChanged()
             // Pre-fetch RG for the next track so the cache is warm before playback starts
             val player = engine.masterPlayer
             val nextIndex = player.nextMediaItemIndex
@@ -1437,6 +1469,7 @@ class MusicService : MediaLibraryService() {
                     Timber.tag(TAG).d("Cleared end-of-track timer after manual track change")
                 }
             }
+            playbackExtras.onTrackChanged()
             replayGainProcessor.apply(mediaSession?.player?.currentMediaItem)
             // Pre-fetch RG for the track after this one so it's cached when needed
             val player = engine.masterPlayer
@@ -1478,6 +1511,7 @@ class MusicService : MediaLibraryService() {
 
         override fun onPlayerError(error: PlaybackException) {
             Timber.tag(TAG).e(error, "Error en el reproductor: ")
+            if (playbackExtras.recoverFrom(error)) return
             serviceScope.launch {
                 val currentMediaItem = mediaSession?.player?.currentMediaItem
                 val trackTitle = currentMediaItem?.mediaMetadata?.title?.toString()
@@ -1514,6 +1548,7 @@ class MusicService : MediaLibraryService() {
 
     override fun onDestroy() {
         PlaybackActivityTracker.setPlaybackActive(false)
+        playbackExtras.release()
         listeningStatsTracker.finalizeCurrentSession(forceSynchronousPersistence = true)
         reportNavidromePlayback("stopped")
         stopNavidromePlaybackReporting()
@@ -1765,7 +1800,10 @@ class MusicService : MediaLibraryService() {
         val allowBackgroundPlayback = runCatching {
             userPreferencesRepository.keepPlayingInBackgroundFlow.first()
         }.getOrDefault(keepPlayingInBackground)
-        val shouldRestorePlaying = snapshot.playWhenReady && allowBackgroundPlayback
+        val shouldRestorePlaying = allowBackgroundPlayback && snapshot.wasInterrupted(
+            nowMs = System.currentTimeMillis(),
+            uptimeMs = SystemClock.elapsedRealtime(),
+        )
 
         val restoredItems = snapshot.items.mapNotNull(::buildMediaItemFromSnapshot)
         if (restoredItems.isEmpty()) {
@@ -2506,14 +2544,12 @@ class MusicService : MediaLibraryService() {
 
     private fun closeNotificationPlayer() {
         stopPlaybackAndUnload(
-            reason = "notification_close_button",
-            preservePlaybackSnapshot = false
+            reason = "notification_close_button"
         )
     }
 
     private fun stopPlaybackAndUnload(
         reason: String,
-        preservePlaybackSnapshot: Boolean = true,
     ) {
         Timber.tag(TAG).d(
             "Stopping playback and unloading service. reason=%s",
@@ -2532,11 +2568,7 @@ class MusicService : MediaLibraryService() {
         cancelDurationSleepTimerInternal()
         endOfTrackTimerSongId = null
 
-        if (preservePlaybackSnapshot) {
-            persistPlaybackSnapshotOnUnload()
-        } else {
-            clearPlaybackSnapshotOnUnload()
-        }
+        persistPlaybackSnapshotOnUnload()
 
         listeningStatsTracker.finalizeCurrentSession(forceSynchronousPersistence = true)
 
@@ -2553,10 +2585,6 @@ class MusicService : MediaLibraryService() {
     private fun persistPlaybackSnapshotOnUnload() {
         val snapshot = capturePlaybackSnapshotFromPlayer(playWhenReadyOverride = false)
         writePlaybackSnapshotOnUnload(snapshot)
-    }
-
-    private fun clearPlaybackSnapshotOnUnload() {
-        writePlaybackSnapshotOnUnload(null)
     }
 
     private fun writePlaybackSnapshotOnUnload(snapshot: PlaybackQueueSnapshot?) {

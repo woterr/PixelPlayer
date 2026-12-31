@@ -798,6 +798,8 @@ fun SettingsCategoryScreen(
                                 )
                             }
 
+                            PlaybackExtrasSettings()
+
                             SettingsSubsection(title = stringResource(R.string.settings_replaygain_section)) {
                                 SwitchSettingItem(
                                     title = stringResource(R.string.settings_replaygain_enable_title),
@@ -2939,7 +2941,7 @@ private fun SettingsSubsectionHeader(title: String) {    Text(
 }
 
 @Composable
-private fun SettingsSubsection(
+internal fun SettingsSubsection(
     title: String,
     addBottomSpace: Boolean = true,
     content: @Composable () -> Unit

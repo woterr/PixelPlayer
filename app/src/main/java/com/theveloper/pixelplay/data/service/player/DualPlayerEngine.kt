@@ -43,6 +43,7 @@ import com.theveloper.pixelplay.data.quality.LosslessMusicApi
 import com.theveloper.pixelplay.data.quality.SpatialAudioCapability
 import com.theveloper.pixelplay.data.quality.StreamingQuality
 import com.theveloper.pixelplay.data.telegram.TelegramRepository
+import com.theveloper.pixelplay.data.playback.StreamCache
 import com.theveloper.pixelplay.data.youtube.YouTubeRepository
 import com.theveloper.pixelplay.data.youtube.YtSongUri
 import com.theveloper.pixelplay.utils.envelope
@@ -232,9 +233,11 @@ class DualPlayerEngine @Inject constructor(
     private val losslessMusicApi: LosslessMusicApi,
     private val streamQualityPreferences: StreamQualityPreferences,
     private val telegramCacheManager: com.theveloper.pixelplay.data.telegram.TelegramCacheManager,
-    private val connectivityStateHolder: com.theveloper.pixelplay.presentation.viewmodel.ConnectivityStateHolder
+    private val connectivityStateHolder: com.theveloper.pixelplay.presentation.viewmodel.ConnectivityStateHolder,
+    private val streamCache: StreamCache,
 ) {
     private companion object {
+        private const val LOSSLESS_RENDITION = "lossless"
         private const val AUDIO_OFFLOAD_STALL_FALLBACK_MS = 4_000L
         // Grace window after a crossfade/transition during which the STATE_BUFFERING
         // "HAL offload reset" heuristic is suppressed. Right after the player swap the new
@@ -783,7 +786,7 @@ class DualPlayerEngine @Inject constructor(
     private val resolvedUriCache = LruCache<String, Uri>(100)
 
     /** Resolved progressive lossless URLs per ytmusic item, keyed by video id. */
-    private data class CachedLosslessUrl(val url: String, val expiresAtMs: Long)
+    private data class CachedLosslessUrl(val url: String, val expiresAtMs: Long, val cacheKey: String)
     private val losslessUrlCache = LruCache<String, CachedLosslessUrl>(LOSSLESS_CACHE_MAX_SIZE)
 
     // Whether the OS classifies this as a low-RAM device. Used to cap the player's max
@@ -1126,35 +1129,7 @@ class DualPlayerEngine @Inject constructor(
                 val uri = dataSpec.uri
                 val scheme = uri.scheme
                 if (scheme == "ytmusic") {
-                    val uriText = uri.toString()
-                    val videoId = YtSongUri.videoId(uriText)
-                    if (videoId.isNotBlank()) {
-                        // Preferred path: addon-resolved lossless/hi-res progressive
-                        // URL, honouring the streaming quality tier and the
-                        // prefer-lossless switch. Returns null on any miss or gate
-                        // below, and playback then resolves YouTube exactly as before.
-                        resolveLosslessDataSpec(dataSpec, uriText, videoId)?.let { return it }
-                        // 1) Warm cache (prefetch/prepareNext path) — attaches the
-                        //    signed URL *and* the headers ExoPlayer needs.
-                        // 2) Cold start: resolve synchronously on the loading
-                        //    thread so the very first play never fails just
-                        //    because nothing had warmed the cache yet.
-                        val stream = youTubeRepository.cachedStream(videoId)
-                            ?: runCatching {
-                                runBlocking(Dispatchers.IO) { youTubeRepository.resolveStream(videoId) }
-                            }.getOrNull()
-                        if (stream != null) {
-                            return dataSpec.buildUpon()
-                                .setUri(stream.url.toUri())
-                                .setHttpRequestHeaders(dataSpec.httpRequestHeaders + stream.requestHeaders)
-                                .build()
-                        }
-                        Timber.tag("DualPlayerEngine").w(
-                            "resolveDataSpec: YouTube stream resolution failed for %s",
-                            videoId
-                        )
-                    }
-                    return dataSpec
+                    return resolveYouTubeDataSpec(dataSpec) ?: dataSpec
                 }
                 if (scheme in CLOUD_PROXY_SCHEMES) {
                     val originalUri = uri.toString()
@@ -1168,7 +1143,7 @@ class DualPlayerEngine @Inject constructor(
             }
         }
         
-        val dataSourceFactory = DefaultDataSource.Factory(context)
+        val dataSourceFactory = streamCache.wrap(DefaultDataSource.Factory(context))
         val resolvingFactory = ResolvingDataSource.Factory(dataSourceFactory, resolver)
         val extractorsFactory = DefaultExtractorsFactory()
             // FLAG_WORKAROUND_IGNORE_EDIT_LISTS intentionally removed: it breaks Opus files
@@ -1202,7 +1177,79 @@ class DualPlayerEngine @Inject constructor(
             setHandleAudioBecomingNoisy(true)
             setWakeMode(C.WAKE_MODE_LOCAL)
             playWhenReady = false
+            applyExtras(this)
         }
+    }
+
+    private var playbackSpeed = PlaybackParameters.DEFAULT
+    private var skipSilence = false
+
+    /** Applies to both players, so a crossfade keeps the speed and pitch. */
+    fun setPlaybackExtras(speed: Float, pitch: Float, skipSilence: Boolean) {
+        val parameters = PlaybackParameters(speed, pitch)
+        if (parameters == playbackSpeed && skipSilence == this.skipSilence) return
+        playbackSpeed = parameters
+        this.skipSilence = skipSilence
+        if (::playerA.isInitialized) applyExtras(playerA)
+        playerB?.let(::applyExtras)
+    }
+
+    private fun applyExtras(player: ExoPlayer) {
+        player.playbackParameters = playbackSpeed
+        player.skipSilenceEnabled = skipSilence
+        // Offloaded audio is decoded by the DSP, which cannot change speed or drop silence.
+        val processed = skipSilence || playbackSpeed != PlaybackParameters.DEFAULT
+        val mode = if (audioOffloadEnabled && !processed) {
+            TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
+        } else {
+            TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
+        }
+        val current = player.trackSelectionParameters
+        if (current.audioOffloadPreferences.audioOffloadMode != mode) {
+            player.trackSelectionParameters = current.buildUpon()
+                .setAudioOffloadPreferences(
+                    TrackSelectionParameters.AudioOffloadPreferences.Builder().setAudioOffloadMode(mode).build()
+                )
+                .build()
+        }
+    }
+
+    /**
+     * Where to load a `ytmusic://` item from: a stored copy, the lossless addon, or YouTube.
+     * Null when it cannot be resolved. Blocks, so call it from a loading or IO thread.
+     */
+    fun resolveYouTubeDataSpec(dataSpec: DataSpec): DataSpec? {
+        val uriText = dataSpec.uri.toString()
+        val videoId = YtSongUri.videoId(uriText).ifBlank { return null }
+        val stored = streamCache.completeKey(videoId)?.let { key ->
+            // Complete entries are never read from the network, so the address is not used.
+            dataSpec.buildUpon().setUri("https://stored.invalid/$videoId".toUri()).setKey(key).build()
+        }
+        if (stored != null &&
+            (stored.key.orEmpty().contains(LOSSLESS_RENDITION) || !connectivityStateHolder.isOnline.value)
+        ) {
+            return stored
+        }
+        // Addon-resolved lossless/hi-res URL, honouring the quality tier and the
+        // prefer-lossless switch. Null on any miss or gate; YouTube then serves the song.
+        resolveLosslessDataSpec(dataSpec, uriText, videoId)?.let { return it }
+        if (stored != null) return stored
+        // A cold start resolves here, so the first play never fails just because nothing
+        // had warmed the URL cache yet.
+        val stream = youTubeRepository.cachedStream(videoId)
+            ?: runCatching {
+                runBlocking(Dispatchers.IO) { youTubeRepository.resolveStream(videoId) }
+            }.getOrNull()
+        if (stream == null) {
+            Timber.tag("DualPlayerEngine").w("resolveDataSpec: YouTube stream resolution failed for %s", videoId)
+            return null
+        }
+        return dataSpec.buildUpon()
+            .setUri(stream.url.toUri())
+            .setHttpRequestHeaders(dataSpec.httpRequestHeaders + stream.requestHeaders)
+            // Without an itag two renditions could mix in one entry, so do not store those.
+            .setKey(stream.itag?.let { streamCache.key(videoId, "$it-${stream.contentLength ?: 0}") })
+            .build()
     }
 
     private fun getOrCreateAuxiliaryPlayer(): ExoPlayer {
@@ -1363,6 +1410,7 @@ class DualPlayerEngine @Inject constructor(
             if (cached.expiresAtMs > System.currentTimeMillis()) {
                 return dataSpec.buildUpon()
                     .setUri(cached.url.toUri())
+                    .setKey(cached.cacheKey)
                     .setHttpRequestHeaders(dataSpec.httpRequestHeaders)
                     .build()
             }
@@ -1404,9 +1452,13 @@ class DualPlayerEngine @Inject constructor(
             return null
         }
 
+        val cacheKey = streamCache.key(
+            videoId,
+            "$LOSSLESS_RENDITION-${resolved.formatId}-${resolved.bitDepth}-${resolved.samplingRate}",
+        )
         losslessUrlCache.put(
             videoId,
-            CachedLosslessUrl(url, addonUrlExpiryMs(url) ?: System.currentTimeMillis() + LOSSLESS_URL_TTL_MS),
+            CachedLosslessUrl(url, addonUrlExpiryMs(url) ?: System.currentTimeMillis() + LOSSLESS_URL_TTL_MS, cacheKey),
         )
         Timber.tag("DualPlayerEngine").i(
             "resolveDataSpec: locked lossless stream for %s (format=%s, depth=%s, rate=%skHz)",
@@ -1417,6 +1469,7 @@ class DualPlayerEngine @Inject constructor(
         )
         return dataSpec.buildUpon()
             .setUri(url.toUri())
+            .setKey(cacheKey)
             .setHttpRequestHeaders(dataSpec.httpRequestHeaders)
             .build()
     }
