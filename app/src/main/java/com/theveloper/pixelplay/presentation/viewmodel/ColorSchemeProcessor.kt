@@ -25,6 +25,7 @@ import com.theveloper.pixelplay.ui.theme.clearExtractedColorCache
 import com.theveloper.pixelplay.ui.theme.extractSeedColor
 import com.theveloper.pixelplay.ui.theme.generateColorSchemeFromSeed
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
@@ -32,6 +33,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import javax.inject.Inject
+import timber.log.Timber
 import javax.inject.Singleton
 
 /**
@@ -178,7 +180,11 @@ class ColorSchemeProcessor @Inject constructor(
             }
 
             return schemePair
+        } catch (e: CancellationException) {
+            // Not a failure: a newer song took over.
+            throw e
         } catch (e: Exception) {
+            Timber.w(e, "No colors for %s", albumArtUri)
             return null
         } finally {
             Trace.endSection()
@@ -215,6 +221,8 @@ class ColorSchemeProcessor @Inject constructor(
                 // bitmap is only needed for extractSeedColor() which is called synchronously
                 // by the caller on Dispatchers.Default; it will be recycled there.
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             null
         }

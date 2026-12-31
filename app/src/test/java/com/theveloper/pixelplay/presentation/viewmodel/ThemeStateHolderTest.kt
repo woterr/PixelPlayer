@@ -11,6 +11,7 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -65,6 +66,47 @@ class ThemeStateHolderTest {
         runCurrent()
 
         assertThat(holder.currentAlbumArtUri.value).isEqualTo("current")
+    }
+
+    @Test
+    fun `a cover that cannot be read yet is tried again`() = runTest {
+        val scheme = mockk<ColorSchemePair>()
+        coEvery { processor.getOrGenerateColorScheme("late", any(), any(), any()) } returnsMany listOf(null, null, scheme)
+
+        holder.extractAndGenerateColorScheme(uri("late"), "late")
+
+        assertThat(holder.currentAlbumArtColorSchemePair.value).isSameInstanceAs(scheme)
+    }
+
+    @Test
+    fun `a cancelled request does not throw away another one for the same cover`() = runTest {
+        val scheme = mockk<ColorSchemePair>()
+        val ready = CompletableDeferred<Unit>()
+        coEvery { processor.getOrGenerateColorScheme("cover", any(), any(), any()) } coAnswers { ready.await(); scheme }
+
+        launch { holder.extractAndGenerateColorScheme(uri("cover"), "cover") }
+        val newest = launch { holder.extractAndGenerateColorScheme(uri("cover"), "cover") }
+        runCurrent()
+        newest.cancel()
+        ready.complete(Unit)
+        runCurrent()
+
+        assertThat(holder.currentAlbumArtColorSchemePair.value).isSameInstanceAs(scheme)
+    }
+
+    @Test
+    fun `a skipped song leaves the colors alone`() = runTest {
+        val shown = mockk<ColorSchemePair>()
+        coEvery { processor.getOrGenerateColorScheme("shown", any(), any(), any()) } returns shown
+        coEvery { processor.getOrGenerateColorScheme("skipped", any(), any(), any()) } coAnswers { awaitCancellation() }
+        holder.extractAndGenerateColorScheme(uri("shown"), "shown")
+
+        val skipped = launch { holder.extractAndGenerateColorScheme(uri("skipped"), "skipped") }
+        runCurrent()
+        skipped.cancel()
+        runCurrent()
+
+        assertThat(holder.currentAlbumArtColorSchemePair.value).isSameInstanceAs(shown)
     }
 
     private fun uri(value: String): Uri = mockk { every { this@mockk.toString() } returns value }

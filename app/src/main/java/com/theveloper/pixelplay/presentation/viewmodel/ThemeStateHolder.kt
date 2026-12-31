@@ -14,15 +14,16 @@ import com.theveloper.pixelplay.ui.theme.clearExtractedColorCache
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -39,8 +40,12 @@ class ThemeStateHolder @Inject constructor(
     private var currentPaletteAccuracy: Int = AlbumArtColorAccuracy.DEFAULT
     private var currentContrast = 0f
 
-    /** Counts requests for the playing song's colors. Covers load at different speeds, and only the newest may apply. */
-    private val playerRequests = AtomicInteger()
+    /**
+     * The cover asked for last. Covers load at different speeds, and one from before must not
+     * replace it. Several requests ask for the same cover, and any of them may bring its colors.
+     */
+    @Volatile
+    private var wantedCover: String? = null
 
     private val _currentAlbumArtColorSchemePair = MutableStateFlow<ColorSchemePair?>(null)
     val currentAlbumArtColorSchemePair: StateFlow<ColorSchemePair?> = _currentAlbumArtColorSchemePair.asStateFlow()
@@ -108,7 +113,7 @@ class ThemeStateHolder @Inject constructor(
     suspend fun extractAndGenerateColorScheme(albumArtUriAsUri: Uri?, currentSongUriString: String?, isPreload: Boolean = false) {
         Trace.beginSection("ThemeStateHolder.extractAndGenerateColorScheme")
         val isForPlayer = !isPreload && currentSongUriString == albumArtUriAsUri?.toString()
-        val request = if (isForPlayer) playerRequests.incrementAndGet() else 0
+        if (isForPlayer) wantedCover = currentSongUriString
         try {
             if (albumArtUriAsUri == null) {
                 if (isForPlayer) {
@@ -120,18 +125,27 @@ class ThemeStateHolder @Inject constructor(
 
             val uriString = albumArtUriAsUri.toString()
             // Use the optimized ColorSchemeProcessor with LRU cache
-            val schemePair = colorSchemeProcessor.getOrGenerateColorScheme(
+            suspend fun colors() = colorSchemeProcessor.getOrGenerateColorScheme(
                 albumArtUri = uriString,
                 paletteStyle = currentPaletteStyle,
                 colorAccuracyLevel = currentPaletteAccuracy
             )
+            var schemePair = colors()
+            // Right after a start or a library scan the cover may not be readable yet.
+            for (wait in COVER_RETRY_MS) {
+                if (schemePair != null || !isForPlayer || wantedCover != uriString) break
+                delay(wait)
+                schemePair = colors()
+            }
 
-            if (isForPlayer && request == playerRequests.get()) {
+            if (isForPlayer && wantedCover == uriString) {
                 _currentAlbumArtColorSchemePair.value = schemePair
                 _currentAlbumArtUri.value = uriString
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            if (isForPlayer && request == playerRequests.get()) {
+            if (isForPlayer && wantedCover == currentSongUriString) {
                 _currentAlbumArtColorSchemePair.value = null
                 _currentAlbumArtUri.value = null
             }
@@ -327,6 +341,10 @@ class ThemeStateHolder @Inject constructor(
 
     fun onCleared() {
         scope = null
+    }
+
+    private companion object {
+        val COVER_RETRY_MS = longArrayOf(500L, 1_500L, 4_000L)
     }
 
 }
