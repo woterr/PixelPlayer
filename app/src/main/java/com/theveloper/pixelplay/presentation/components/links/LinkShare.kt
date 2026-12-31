@@ -1,5 +1,6 @@
 package com.theveloper.pixelplay.presentation.components.links
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -51,10 +52,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.data.links.AppLinkOpener
 import com.theveloper.pixelplay.data.links.NfcTagWriter
 import com.theveloper.pixelplay.data.links.ShareLink
+import com.theveloper.pixelplay.data.links.TapToShare
 import com.theveloper.pixelplay.presentation.components.SmartImage
 import com.theveloper.pixelplay.presentation.components.jam.PixelQrCode
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -162,7 +166,7 @@ fun LinkShareSheet(link: ShareLink, onDismiss: () -> Unit) {
                 }
             }
 
-            NfcWriteButton(appLink)
+            NfcWriteButton(appLink, tapLink = appLink.takeUnless { link.thisPhoneOnly }, tapWebLink = link.webUrl)
 
             if (link.webUrl != null) {
                 ActionButton(Icons.Rounded.Share, stringResource(R.string.share_youtube_link)) {
@@ -183,9 +187,13 @@ fun LinkShareSheet(link: ShareLink, onDismiss: () -> Unit) {
     }
 }
 
-/** Nothing is shown on phones without NFC. */
+/**
+ * Writes [link] to a tag. Until that starts, another phone can be held against this one to open
+ * [tapLink] in PixelPlayer or [tapWebLink] in whatever opens YouTube links there.
+ * Nothing is shown on phones without NFC.
+ */
 @Composable
-fun NfcWriteButton(link: String) {
+fun NfcWriteButton(link: String?, tapLink: String?, tapWebLink: String?) {
     val activity = LocalActivity.current ?: return
     val context = LocalContext.current
     val writer = remember(activity) { NfcTagWriter(activity) }
@@ -193,6 +201,9 @@ fun NfcWriteButton(link: String) {
 
     var writing by remember { mutableStateOf(false) }
     var result by remember(link) { mutableStateOf<NfcTagWriter.Result?>(null) }
+    // Android cannot look for a tag and be one at the same time.
+    if (!writing) TapToShareHint(activity, tapLink, tapWebLink)
+    if (link == null) return
     if (writing) {
         DisposableEffect(link) {
             writer.start(link) { outcome ->
@@ -219,6 +230,37 @@ fun NfcWriteButton(link: String) {
             writing -> writing = false
             writer.isOn -> writing = true
             else -> runCatching { context.startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) }
+        }
+    }
+}
+
+@Composable
+private fun TapToShareHint(activity: Activity, appLink: String?, webLink: String?) {
+    val sharing = remember(activity) { TapToShare(activity) }
+    var hasApp by remember { mutableStateOf(true) }
+    val link = (if (hasApp) appLink ?: webLink else webLink) ?: return
+    // Again after a visit to the settings, where NFC may have been switched on.
+    var ready by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(link) {
+        ready = sharing.isReady
+        if (ready) sharing.start(link)
+        onPauseOrDispose { sharing.stop() }
+    }
+    if (!ready) return
+
+    val timesRead by TapToShare.timesRead.collectAsStateWithLifecycle()
+    val before = remember(link) { TapToShare.timesRead.value }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(Icons.Rounded.Nfc, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Text(
+            stringResource(if (timesRead > before) R.string.tap_share_sent else R.string.tap_share_hint),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    if (appLink != null && webLink != null) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.tap_share_has_app), Modifier.weight(1f))
+            Switch(checked = hasApp, onCheckedChange = { hasApp = it })
         }
     }
 }

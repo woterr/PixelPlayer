@@ -147,7 +147,8 @@ fun SongShareSheet(
                 )
             }
 
-            if (appLink != null) NfcWriteButton(appLink)
+            // A file on this phone cannot be opened on another one, but the song can be searched there.
+            NfcWriteButton(appLink, tapLink = appLink.takeIf { youtubeUrl != null }, tapWebLink = shareUrl)
 
             FilledTonalButton(
                 onClick = { shareText(shareUrl) },
@@ -175,6 +176,24 @@ fun SongShareSheet(
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.share_app_link))
                 }
+            }
+
+            // Spotify offers no way to add to a Jam from another app, so the song is opened there.
+            OutlinedButton(
+                onClick = {
+                    val query = android.net.Uri.encode("${song.title} ${song.displayArtist}")
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://open.spotify.com/search/$query"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.share_open_in_spotify))
             }
 
             OutlinedButton(

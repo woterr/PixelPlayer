@@ -12,4 +12,9 @@
     <string name="nfc_read_only">This tag is locked. Try another.</string>
     <string name="nfc_too_small">This tag is too small. Try another.</string>
     <string name="nfc_failed">Could not write the tag. Tap to try again.</string>
+    <string name="share_open_in_spotify">Find in Spotify</string>
+    <string name="tap_share_service">Share music by holding phones together</string>
+    <string name="tap_share_hint">Hold another unlocked phone against the back of this one to share</string>
+    <string name="tap_share_sent">Sent to the other phone</string>
+    <string name="tap_share_has_app">The other phone has PixelPlayer</string>
 </resources>
