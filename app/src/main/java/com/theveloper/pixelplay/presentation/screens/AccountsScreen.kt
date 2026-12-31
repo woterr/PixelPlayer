@@ -2,6 +2,7 @@
 
 package com.theveloper.pixelplay.presentation.screens
 
+import androidx.compose.material.icons.rounded.UploadFile
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
@@ -98,6 +99,7 @@ fun AccountsScreen(
     onOpenQqMusicDashboard: () -> Unit = {},
     onOpenNavidromeDashboard: () -> Unit = {},
     onOpenJellyfinDashboard: () -> Unit = {},
+    onOpenImport: () -> Unit = {},
     viewModel: AccountsViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -185,6 +187,21 @@ fun AccountsScreen(
                 AccountsHeroSection(
                     connectedCount = uiState.connectedAccounts.size,
                     disconnectedCount = uiState.disconnectedServices.size
+                )
+            }
+
+            item {
+                SettingsItem(
+                    title = stringResource(R.string.import_title),
+                    subtitle = stringResource(R.string.import_subtitle),
+                    leadingIcon = {
+                        Icon(
+                            Icons.Rounded.UploadFile,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                        )
+                    },
+                    onClick = onOpenImport,
                 )
             }
 

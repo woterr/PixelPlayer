@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="import_title">Import playlists</string>
+    <string name="import_subtitle">From Spotify or a playlist file</string>
+    <string name="import_file">Playlist file</string>
+    <string name="import_file_choose">Choose a CSV file</string>
+    <string name="import_file_text">Works with files from Exportify, TuneMyMusic and Soundiiz. No Spotify Premium needed.</string>
+    <string name="import_spotify">Spotify account</string>
+    <string name="import_spotify_steps">Spotify needs an app of your own for this, and a Premium account:\n1. Open the Spotify developer dashboard and create an app with the Web API.\n2. Enter this redirect address: %1$s\n3. Paste the client ID here.</string>
+    <string name="import_spotify_dashboard">Open the dashboard</string>
+    <string name="import_spotify_client">Client ID</string>
+    <string name="import_spotify_connect">Connect Spotify</string>
+    <string name="import_spotify_connected">Spotify connected</string>
+    <string name="import_spotify_declined">Spotify was not connected</string>
+    <string name="import_spotify_none">This account has no playlists of its own</string>
+    <string name="import_spotify_refused">Spotify did not answer the request. Check that the app in the dashboard belongs to a Premium account and lists you as a user.</string>
+    <string name="import_spotify_disconnect">Disconnect Spotify</string>
+    <string name="import_spotify_disconnect_text">Imported playlists stay</string>
+    <string name="import_retry">Try again</string>
+    <string name="import_start">Import</string>
+    <string name="import_working">Finding the songs… %1$s</string>
+    <string name="import_missing">Not found on YouTube Music:</string>
+    <string name="import_offline">No connection. Try again later.</string>
+    <string name="import_not_a_playlist">There are no songs in this file</string>
+    <string name="import_nothing_found">None of the songs were found. Check the connection and try again.</string>
+    <plurals name="import_songs">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
+    <plurals name="import_done">
+        <item quantity="one">%d song imported</item>
+        <item quantity="other">%d songs imported</item>
+    </plurals>
+</resources>

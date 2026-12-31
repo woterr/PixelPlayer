@@ -226,6 +226,7 @@ fun AppNavigation(
                 ScreenWrapper(navController = navController, playerViewModel = playerViewModel, animatedVisibilityScope = this) {
                     AccountsScreen(
                         onBackClick = { navController.popBackStack() },
+                        onOpenImport = { navController.navigateSafely(Screen.PlaylistImport.route) },
                         onOpenNeteaseDashboard = {
                             navController.navigateSafely(Screen.NeteaseDashboard.route)
                         },
@@ -275,6 +276,20 @@ fun AppNavigation(
                         playerViewModel = playerViewModel,
                         onBackClick = { navController.popBackStack() }
                     )
+                }
+            }
+            composable(
+                Screen.PlaylistImport.route,
+            ) {
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel, animatedVisibilityScope = this) {
+                    com.theveloper.pixelplay.presentation.screens.PlaylistImportScreen(onBack = { navController.popBackStack() })
+                }
+            }
+            composable(
+                Screen.Automation.route,
+            ) {
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel, animatedVisibilityScope = this) {
+                    com.theveloper.pixelplay.presentation.screens.AutomationScreen(onBack = { navController.popBackStack() })
                 }
             }
             composable(

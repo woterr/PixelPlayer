@@ -199,6 +199,12 @@ class MainActivity : ComponentActivity() {
     lateinit var appLinkOpener: AppLinkOpener
 
     @Inject
+    lateinit var spotifyClient: com.theveloper.pixelplay.data.playlist.imports.SpotifyClient
+
+    @Inject
+    lateinit var autoMediaBrowseTree: com.theveloper.pixelplay.data.service.auto.AutoMediaBrowseTree
+
+    @Inject
     lateinit var jamTrackResolver: com.theveloper.pixelplay.data.jam.JamTrackResolver
     @Inject
     lateinit var jamSessionManager: com.theveloper.pixelplay.data.jam.JamSessionManager
@@ -459,6 +465,35 @@ class MainActivity : ComponentActivity() {
 
             intent.getBooleanExtra("ACTION_SHOW_PLAYER", false) -> {
                 playerViewModel.showPlayer()
+            }
+
+            // "Play … " from an assistant that picked this app.
+            intent.action == android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH -> {
+                val query = intent.getStringExtra(android.app.SearchManager.QUERY).orEmpty()
+                lifecycleScope.launch {
+                    val songs = autoMediaBrowseTree.songsForVoice(query)
+                    if (songs.isEmpty()) playerViewModel.sendToast(getString(R.string.link_not_found))
+                    else show(LinkTarget.Play(songs))
+                }
+                intent.action = null
+            }
+
+            com.theveloper.pixelplay.data.playlist.imports.SpotifyClient.isAnswer(intent.data) -> {
+                intent.data?.let { answer ->
+                    lifecycleScope.launch {
+                        val connected = try {
+                            spotifyClient.finishLogin(answer)
+                        } catch (e: IOException) {
+                            LogUtils.w(this@MainActivity, "Spotify login failed: $e")
+                            false
+                        }
+                        playerViewModel.sendToast(
+                            getString(if (connected) R.string.import_spotify_connected else R.string.import_spotify_declined)
+                        )
+                        _pendingNavigation.value = Screen.PlaylistImport.route
+                    }
+                }
+                clearExternalIntentPayload(intent)
             }
 
             linkIn(intent) != null -> {
