@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -18,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChangedIgnoreConsumed
 import com.theveloper.pixelplay.data.preferences.DesignEffect
 import com.theveloper.pixelplay.ui.theme.AppDesign
 import kotlinx.coroutines.delay
@@ -25,11 +25,17 @@ import kotlinx.coroutines.delay
 /** Reports touches without taking them from whatever handles the click. */
 private fun Modifier.onPressed(key: Any?, onChange: (Boolean) -> Unit): Modifier = pointerInput(key) {
     awaitEachGesture {
-        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         onChange(true)
-        // A scroll that starts here cancels the press.
-        waitForUpOrCancellation()
-        onChange(false)
+        try {
+            // The click under this takes the touch for itself, which is fine. Taking its movement means a scroll.
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Final).changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed || (change.isConsumed && change.positionChangedIgnoreConsumed())) break
+            }
+        } finally {
+            onChange(false)
+        }
     }
 }
 
