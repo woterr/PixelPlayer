@@ -56,4 +56,29 @@ class YouTubeSearchParserTest {
         assertThat(client.sharesWord("short n sweet", "Rock N Roll")).isFalse()
         assertThat(client.sharesWord("work out", "Workout Beats")).isTrue()
     }
+
+    @Test
+    fun `a page's name and artist come from its description and header`() {
+        val album = Json.parseToJsonElement(
+            """{"microformat":{"microformatDataRenderer":{"title":"Currents","description":"Album • Tame Impala",
+            "thumbnail":{"thumbnails":[{"url":"small"},{"url":"big"}]}}},
+            "h":{"musicResponsiveHeaderRenderer":{"title":{"runs":[{"text":"Currents"}]},"straplineTextOne":{"runs":[{"text":"Tame Impala"}]}}}}"""
+        ).jsonObject
+        assertThat(client.parsePage("MPREb_1", album)).isEqualTo(
+            YouTubeCollection("MPREb_1", "Currents", "Album • Tame Impala", "Tame Impala", "big", YouTubeCollection.Kind.ALBUM)
+        )
+        assertThat(client.parsePage("VLPL1", album)?.artistName).isNull()
+        assertThat(client.parsePage("UCx", Json.parseToJsonElement("{}").jsonObject)).isNull()
+    }
+
+    @Test
+    fun `the next page of a playlist is found and suggestions are not followed`() {
+        val more = """{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"%s"}}}}"""
+        fun token(json: String) = client.playlistContinuationToken(Json.parseToJsonElement(json))
+        assertThat(token("""{"a":{"musicPlaylistShelfRenderer":{"contents":[${more.format("one")}]}}}""")).isEqualTo("one")
+        assertThat(token("""{"b":[{"appendContinuationItemsAction":{"continuationItems":[${more.format("two")}]}}]}""")).isEqualTo("two")
+        assertThat(
+            token("""{"continuations":[{"nextContinuationData":{"continuation":"x"}}],"a":{"musicPlaylistShelfRenderer":{"contents":[]}}}""")
+        ).isNull()
+    }
 }

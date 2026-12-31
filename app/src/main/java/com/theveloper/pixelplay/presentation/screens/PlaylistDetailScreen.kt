@@ -44,6 +44,10 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import com.theveloper.pixelplay.data.links.AppLinkOpener
+import com.theveloper.pixelplay.presentation.components.links.LinkShareSheet
 import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Check
@@ -198,6 +202,7 @@ fun PlaylistDetailScreen(
     var isRemoveModeEnabled by remember { mutableStateOf(false) }
     var showSongInfoBottomSheet by remember { mutableStateOf(false) }
     var showPlaylistOptionsSheet by remember { mutableStateOf(false) }
+    var showLinkShare by remember { mutableStateOf(false) }
     var showEditPlaylistDialog by remember { mutableStateOf(false) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
 
@@ -814,6 +819,18 @@ fun PlaylistDetailScreen(
             }
         )
     }
+    if (showLinkShare && currentPlaylist != null) {
+        LinkShareSheet(
+            link = AppLinkOpener.linkForPlaylist(
+                id = currentPlaylist.id,
+                name = currentPlaylist.name,
+                artworkUrl = currentPlaylist.coverImageUri
+                    ?: songsInPlaylist.firstNotNullOfOrNull { it.albumArtUriString },
+            ),
+            onDismiss = { showLinkShare = false },
+        )
+    }
+
     if (showPlaylistOptionsSheet && !isFolderPlaylist) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -858,6 +875,14 @@ fun PlaylistDetailScreen(
                     onClick = {
                         showPlaylistOptionsSheet = false
                         showEditPlaylistDialog = true
+                    }
+                )
+                PlaylistActionItem(
+                    icon = rememberVectorPainter(Icons.Rounded.QrCode2),
+                    label = stringResource(R.string.link_share_action),
+                    onClick = {
+                        showPlaylistOptionsSheet = false
+                        showLinkShare = true
                     }
                 )
                 PlaylistActionItem(

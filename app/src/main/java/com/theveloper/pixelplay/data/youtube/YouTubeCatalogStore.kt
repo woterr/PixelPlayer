@@ -45,6 +45,11 @@ class YouTubeCatalogStore @Inject constructor(
         }
     }
 
+    suspend fun rememberPage(page: YouTubeEntityRow) {
+        entities[page.id] = page
+        dao.upsertEntities(listOf(page))
+    }
+
     suspend fun page(id: Long): YouTubeEntityRow? = entities[id] ?: dao.entity(id)
 
     /** Name of an artist whose page id was never seen, taken from a song that was played. */

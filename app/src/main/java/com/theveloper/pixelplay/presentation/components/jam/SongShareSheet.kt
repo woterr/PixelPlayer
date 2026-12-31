@@ -43,6 +43,7 @@ import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.data.jam.SongShareLinks
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.presentation.components.SmartImage
+import com.theveloper.pixelplay.presentation.components.links.NfcWriteButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -129,19 +130,24 @@ fun SongShareSheet(
                             modifier = Modifier.size(196.dp),
                         )
                         Text(
-                            text = stringResource(R.string.share_scan_to_play),
+                            text = stringResource(
+                                if (youtubeUrl != null) R.string.share_scan_to_play else R.string.link_this_phone_only
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-            } else {
+            }
+            if (youtubeUrl == null) {
                 Text(
                     text = stringResource(R.string.share_search_fallback),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+
+            if (appLink != null) NfcWriteButton(appLink)
 
             FilledTonalButton(
                 onClick = { shareText(shareUrl) },
@@ -158,7 +164,7 @@ fun SongShareSheet(
                 )
             }
 
-            if (appLink != null) {
+            if (appLink != null && youtubeUrl != null) {
                 Button(
                     onClick = {
                         shareText("Listen to $shareTitle in PixelPlayer\n$appLink")

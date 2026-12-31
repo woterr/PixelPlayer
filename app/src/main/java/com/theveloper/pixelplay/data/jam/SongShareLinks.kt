@@ -1,5 +1,6 @@
 package com.theveloper.pixelplay.data.jam
 
+import com.theveloper.pixelplay.data.links.AppLinks
 import com.theveloper.pixelplay.data.model.Song
 import java.net.URLEncoder
 
@@ -17,7 +18,8 @@ object SongShareLinks {
     }
 
     fun appLink(song: Song): String? =
-        song.youTubeId?.takeIf { it.isNotBlank() }?.let { JamDeepLinks.trackUri(it) }
+        song.youTubeId?.takeIf { it.isNotBlank() }?.let(AppLinks::track)
+            ?: song.id.takeIf { it.toLongOrNull() != null }?.let(AppLinks::song)
 
     fun bestLink(song: Song): String = youtubeUrl(song) ?: youtubeSearchUrl(song)
 }

@@ -28,7 +28,8 @@ class FeatureFlagsRepository @Inject constructor(
         val STATS_SHARE_CARDS = booleanPreferencesKey("feature_stats_share_cards")
     }
 
-    val jamEnabled: Flow<Boolean> = dataStore.data.map { it[Keys.JAM_ENABLED] ?: true }
+    val jamEnabled: Flow<Boolean> =
+        dataStore.data.map { JAM_AVAILABLE && (it[Keys.JAM_ENABLED] ?: true) }
     val jamCollaborativeDefault: Flow<Boolean> =
         dataStore.data.map { it[Keys.JAM_COLLABORATIVE_DEFAULT] ?: true }
     val jamSafeQueue: Flow<Boolean> = dataStore.data.map { it[Keys.JAM_SAFE_QUEUE] ?: false }
@@ -51,4 +52,9 @@ class FeatureFlagsRepository @Inject constructor(
         dataStore.edit { it[Keys.SHARED_TRANSITIONS] = enabled }
     suspend fun setStatsShareCards(enabled: Boolean) =
         dataStore.edit { it[Keys.STATS_SHARE_CARDS] = enabled }
+
+    companion object {
+        /** Pixel Jam is unfinished. While false, no screen, link or voice command offers it. */
+        const val JAM_AVAILABLE = false
+    }
 }

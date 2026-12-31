@@ -1,5 +1,6 @@
 package com.theveloper.pixelplay.data.ai.voice
 
+import com.theveloper.pixelplay.data.preferences.FeatureFlagsRepository
 import com.theveloper.pixelplay.data.ai.provider.ApiKeySanitizer
 import com.theveloper.pixelplay.data.ai.provider.GeminiRequestHeaders
 import kotlinx.coroutines.Dispatchers
@@ -96,7 +97,9 @@ class GeminiVoiceClient(
                                 "If the user says \"my <name> playlist\", \"the <name> playlist\" or \"playlist <name>\", " +
                                 "call play_playlist with the playlist name; never treat that name as a song. " +
                                 "Multiple actions in one sentence become multiple calls, in the order the user said them. " +
-                                "Jam requests use start_jam, join_jam (with the 6-character code), leave_jam and who_is_listening. " +
+                                (if (FeatureFlagsRepository.JAM_AVAILABLE) {
+                                    "Jam requests use start_jam, join_jam (with the 6-character code), leave_jam and who_is_listening. "
+                                } else "") +
                                 "Lyric timing requests use sync_lyrics. " +
                                 "Only answer with text when the request is not an action at all.",
                         )
@@ -172,17 +175,19 @@ class GeminiVoiceClient(
                 intParam("offset_seconds", "Seconds to move; negative rewinds, positive fast-forwards."),
             ),
         )
-        add(declaration("start_jam", "Start a Pixel Jam listening session on this device."))
-        add(
-            declaration(
-                "join_jam",
-                "Join a Pixel Jam by its 6-character code.",
-                stringParam("code", "The 6-character Jam code."),
-            ),
-        )
-        add(declaration("leave_jam", "Leave the current Pixel Jam."))
         add(declaration("sync_lyrics", "Generate word-level timing for the current song's lyrics."))
-        add(declaration("who_is_listening", "List the people in the current Pixel Jam."))
+        if (FeatureFlagsRepository.JAM_AVAILABLE) {
+            add(declaration("start_jam", "Start a Pixel Jam listening session on this device."))
+            add(
+                declaration(
+                    "join_jam",
+                    "Join a Pixel Jam by its 6-character code.",
+                    stringParam("code", "The 6-character Jam code."),
+                ),
+            )
+            add(declaration("leave_jam", "Leave the current Pixel Jam."))
+            add(declaration("who_is_listening", "List the people in the current Pixel Jam."))
+        }
     }
 
     private fun declaration(name: String, description: String, vararg params: JsonObject): JsonObject =

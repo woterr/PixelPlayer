@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="link_share_action">Share, QR code or NFC tag</string>
+    <string name="link_this_phone_only">Opens on this phone only, because it is in this phone\'s library</string>
+    <string name="link_play_when_opened">Start playing when opened</string>
+    <string name="link_not_found">Could not find what this link points to</string>
+    <string name="link_no_connection">Could not reach YouTube Music. Check your connection and try again.</string>
+    <string name="link_unknown">PixelPlayer cannot open this link</string>
+    <string name="nfc_write">Write to an NFC tag</string>
+    <string name="nfc_hold_tag">Hold a tag to the back of the phone…</string>
+    <string name="nfc_written">Tag written. Tap to write another.</string>
+    <string name="nfc_read_only">This tag is locked. Try another.</string>
+    <string name="nfc_too_small">This tag is too small. Try another.</string>
+    <string name="nfc_failed">Could not write the tag. Tap to try again.</string>
+</resources>

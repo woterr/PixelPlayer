@@ -326,6 +326,13 @@ fun SearchScreen(
     val isYouTubeUnreachable by playerViewModel.isYouTubeSearchUnreachable.collectAsStateWithLifecycle()
     val sections = remember(searchResults, currentFilter) { searchSections(searchResults, currentFilter) }
     var openCollection by remember { mutableStateOf<YouTubeCollection?>(null) }
+    val searchRequest by playerViewModel.searchRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(searchRequest) {
+        val request = searchRequest ?: return@LaunchedEffect
+        request.query?.let { searchQuery = it }
+        request.collection?.let { openCollection = it }
+        playerViewModel.requestSearch(null)
+    }
     var isSearchFocused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     // Leaving the recent searches with Back brings the genres back.

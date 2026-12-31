@@ -209,7 +209,7 @@ class InnerTubeClient @Inject constructor(
      * Songs of an album, playlist or artist. An artist page lists only five of its top
      * songs and links to the rest, so that link is followed.
      */
-    suspend fun fetchCollectionSongs(browseId: String, maxTracks: Int = 100): List<YouTubeTrack> {
+    suspend fun fetchCollectionSongs(browseId: String, maxTracks: Int = 1_000): List<YouTubeTrack> {
         if (!browseId.startsWith("UC")) return fetchPlaylistSongs(browseId, maxTracks)
         val topSongsId = withContext(Dispatchers.IO) {
             val config = getWebConfig()
@@ -370,6 +370,60 @@ class InnerTubeClient @Inject constructor(
         collected.distinctBy { it.videoId }.filter { it.videoId.isNotBlank() }.take(limit)
     }
 
+    /** Title, artist and cover of one song or video. Null when YouTube does not know it. */
+    suspend fun fetchTrack(videoId: String): YouTubeTrack? = withContext(Dispatchers.IO) {
+        val config = getWebConfig()
+        val root = post(
+            url = "$MUSIC_API/next?key=${config.apiKey}&prettyPrint=false",
+            body = buildJsonObject {
+                put("context", context("WEB_REMIX", config.clientVersion, config.visitorData, authenticated = false))
+                put("videoId", videoId)
+                put("isAudioOnly", true)
+            },
+            clientName = "WEB_REMIX",
+            clientVersion = config.clientVersion,
+            visitorData = config.visitorData,
+            callTimeoutMs = 12_000L,
+        )
+        parseSongRenderers(root).firstOrNull { it.videoId == videoId }
+    }
+
+    /** Name and cover of an artist, album or playlist page. */
+    suspend fun fetchPage(browseId: String): YouTubeCollection? = withContext(Dispatchers.IO) {
+        val config = getWebConfig()
+        val connected = auth.connection.value.isConnected
+        val root = post(
+            url = "$MUSIC_API/browse?key=${config.apiKey}&prettyPrint=false",
+            body = buildJsonObject {
+                put("context", context("WEB_REMIX", config.clientVersion, config.visitorData, authenticated = connected))
+                put("browseId", browseId)
+            },
+            clientName = "WEB_REMIX",
+            clientVersion = config.clientVersion,
+            visitorData = config.visitorData,
+            authenticated = connected,
+            callTimeoutMs = 12_000L,
+        )
+        parsePage(browseId, root)
+    }
+
+    /** The channel behind `@name`. */
+    suspend fun resolveHandle(handle: String): String? = withContext(Dispatchers.IO) {
+        val config = getWebConfig()
+        val root = post(
+            url = "$MUSIC_API/navigation/resolve_url?key=${config.apiKey}&prettyPrint=false",
+            body = buildJsonObject {
+                put("context", context("WEB_REMIX", config.clientVersion, config.visitorData, authenticated = false))
+                put("url", "$MUSIC_ORIGIN/$handle")
+            },
+            clientName = "WEB_REMIX",
+            clientVersion = config.clientVersion,
+            visitorData = config.visitorData,
+            callTimeoutMs = 12_000L,
+        )
+        root.obj("endpoint")?.obj("browseEndpoint")?.string("browseId")
+    }
+
     /**
      * Track list for a youtube music playlist (incl. Mix/My Mix/Radio
      * `RD*` ids and Liked Music which browses as the "VLM" id). Bounded by
@@ -418,18 +472,16 @@ class InnerTubeClient @Inject constructor(
                 }
             }.getOrNull() ?: return@withContext emptyList()
 
-            val songs = playlistTrackContainers(root)
-                .flatMap(::parseSongRenderers)
-                .ifEmpty { parseSongRenderers(root) }
-                .distinctBy { it.videoId }
-                .filter { it.videoId.isNotBlank() }
-                .toMutableList()
+            val songs = LinkedHashMap<String, YouTubeTrack>()
+            fun add(tracks: List<YouTubeTrack>): Boolean {
+                val before = songs.size
+                tracks.forEach { if (it.videoId.isNotBlank()) songs.putIfAbsent(it.videoId, it) }
+                return songs.size > before
+            }
+            add(playlistTrackContainers(root).flatMap(::parseSongRenderers).ifEmpty { parseSongRenderers(root) })
 
-            var page = 0
-            while (songs.size < maxTracks && page < PLAYLIST_CONTINUATION_CAP) {
-                val token = playlistContinuationToken(root, page)
-                    ?: genericContinuationToken(root)
-                    ?: break
+            var token = playlistContinuationToken(root)
+            while (songs.size < maxTracks && token != null) {
                 val nextPage = runCatching {
                     post(
                         url = "$MUSIC_API/browse?key=${config.apiKey}&prettyPrint=false",
@@ -444,15 +496,11 @@ class InnerTubeClient @Inject constructor(
                         callTimeoutMs = 10_000L,
                     )
                 }.getOrNull() ?: break
-                val pageSongs = playlistTrackContainers(nextPage)
-                    .flatMap(::parseSongRenderers)
-                    .distinctBy { it.videoId }
-                if (pageSongs.isEmpty()) break
-                songs += pageSongs
-                page++
+                if (!add(playlistTrackContainers(nextPage).flatMap(::parseSongRenderers))) break
+                token = playlistContinuationToken(nextPage)
             }
 
-            songs.take(maxTracks)
+            songs.values.take(maxTracks)
         }
 
     /** Mix playlist summaries surfaced on the home feed (My Mix chips). */
@@ -521,32 +569,45 @@ class InnerTubeClient @Inject constructor(
         callTimeoutMs = callTimeoutMs,
     )
 
-    /** Playlist content shelves on a browse page. */
-    private fun playlistTrackContainers(page: JsonElement): List<JsonObject> {
-        val shelves = mutableListOf<JsonObject>()
-        collectObjects(page, "musicShelfRenderer", shelves)
-        return shelves
+    /** Private pages lack the page description, so their header is the second source. */
+    internal fun parsePage(browseId: String, root: JsonObject): YouTubeCollection? {
+        val meta = root.obj("microformat")?.obj("microformatDataRenderer")
+        val headers = mutableListOf<JsonObject>().also { collectObjects(root, "musicResponsiveHeaderRenderer", it) }
+        val title = meta?.string("title")?.takeIf { it.isNotBlank() }
+            ?: headers.firstOrNull()?.obj("title")?.runsText()
+            ?: return null
+        val kind = when {
+            browseId.startsWith("UC") -> YouTubeCollection.Kind.ARTIST
+            browseId.startsWith("MPRE") -> YouTubeCollection.Kind.ALBUM
+            else -> YouTubeCollection.Kind.PLAYLIST
+        }
+        return YouTubeCollection(
+            browseId = browseId,
+            title = title,
+            subtitle = meta?.string("description").orEmpty(),
+            artistName = headers.firstOrNull()?.obj("straplineTextOne")?.runsText()
+                .takeIf { kind == YouTubeCollection.Kind.ALBUM },
+            artworkUrl = (meta?.obj("thumbnail") ?: headers.firstOrNull()?.obj("thumbnail")
+                ?.obj("musicThumbnailRenderer")?.obj("thumbnail"))
+                ?.array("thumbnails")?.lastOrNull()?.string("url"),
+            kind = kind,
+        )
     }
 
-    private fun playlistContinuationToken(page: JsonElement, skip: Int): String? {
-        var continuation: String? = null
-        val shelves = playlistTrackContainers(page)
-        var seen = 0
-        for (shelf in shelves) {
-            val tokenItems = mutableListOf<JsonObject>()
-            collectObjects(shelf, "musicContinuationItemRenderer", tokenItems)
-            for (item in tokenItems) {
-                findString(item, "continuation")
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { token ->
-                        if (seen == skip && continuation == null) {
-                            continuation = token
-                        }
-                        seen++
-                    }
-            }
-        }
-        return continuation
+    /** Song lists on a browse page or on one of its continuation pages. */
+    private fun playlistTrackContainers(page: JsonElement): List<JsonObject> {
+        val playlist = mutableListOf<JsonObject>()
+        collectObjects(page, "musicPlaylistShelfRenderer", playlist)
+        collectObjects(page, "appendContinuationItemsAction", playlist)
+        if (playlist.isNotEmpty()) return playlist
+        return mutableListOf<JsonObject>().also { collectObjects(page, "musicShelfRenderer", it) }
+    }
+
+    /** Only the list's own token: the page has another one that leads to suggestions. */
+    internal fun playlistContinuationToken(page: JsonElement): String? {
+        val items = mutableListOf<JsonObject>()
+        playlistTrackContainers(page).forEach { collectObjects(it, "continuationItemRenderer", items) }
+        return items.firstNotNullOfOrNull { findString(it, "token") }
     }
 
     private fun genericContinuationToken(page: JsonElement): String? =
@@ -1048,7 +1109,6 @@ class InnerTubeClient @Inject constructor(
         const val HISTORY_BROWSE_ID = "FEmusic_history"
         const val CHARTS_BROWSE_ID = "FEmusic_charts"
         /** Bounded: exists only to cap a pathological continuation loop. */
-        const val PLAYLIST_CONTINUATION_CAP = 4
         const val SONG_SEARCH_FILTER = "EgWKAQIIAWoKEAkQBRAKEAMQBA=="
         const val ALBUM_SEARCH_FILTER = "EgWKAQIYAWoKEAkQChAFEAMQBA=="
         const val ARTIST_SEARCH_FILTER = "EgWKAQIgAWoKEAkQChAFEAMQBA=="

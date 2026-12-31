@@ -2,6 +2,7 @@
 
 package com.theveloper.pixelplay.presentation.screens
 
+import com.theveloper.pixelplay.presentation.components.links.LinkShareButton
 import com.theveloper.pixelplay.presentation.navigation.navigateSafely
 import com.theveloper.pixelplay.presentation.navigation.navigateSafelyReplacing
 
@@ -596,7 +597,10 @@ private fun SharedAlbumTopBarProbe(
             contentColor = MaterialTheme.colorScheme.onSurface,
             subtitleColor = MaterialTheme.colorScheme.onSurfaceVariant,
             fadeSubtitleOnCollapse = false,
-            syncStatusBarWithContainer = false
+            syncStatusBarWithContainer = false,
+            actions = {
+                LinkShareButton(Modifier.padding(end = 12.dp, top = 4.dp)) { linkFor(album) }
+            }
         )
 
         LargeExtendedFloatingActionButton(
@@ -731,6 +735,12 @@ private fun CollapsingAlbumTopBar(
                 ) {
                     Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                 }
+
+                LinkShareButton(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(end = 12.dp, top = 4.dp)
+                ) { linkFor(album) }
 
                 Box(
                     modifier = Modifier

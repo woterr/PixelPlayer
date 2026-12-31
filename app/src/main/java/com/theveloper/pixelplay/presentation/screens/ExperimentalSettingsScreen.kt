@@ -207,19 +207,21 @@ fun ExperimentalSettingsScreen(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            SwitchSettingItem(
-                                title = "Pixel Jam",
-                                subtitle = "Enable listening rooms and the Jam button",
-                                checked = jamEnabled,
-                                onCheckedChange = featureFlagsViewModel::setJamEnabled,
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.MusicNote,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.secondary
-                                    )
-                                }
-                            )
+                            if (com.theveloper.pixelplay.data.preferences.FeatureFlagsRepository.JAM_AVAILABLE) {
+                                SwitchSettingItem(
+                                    title = "Pixel Jam",
+                                    subtitle = "Enable listening rooms and the Jam button",
+                                    checked = jamEnabled,
+                                    onCheckedChange = featureFlagsViewModel::setJamEnabled,
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.MusicNote,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.secondary
+                                        )
+                                    }
+                                )
+                            }
                             SwitchSettingItem(
                                 title = stringResource(R.string.lyrics_sync_setting_title),
                                 subtitle = stringResource(R.string.lyrics_sync_setting_subtitle),

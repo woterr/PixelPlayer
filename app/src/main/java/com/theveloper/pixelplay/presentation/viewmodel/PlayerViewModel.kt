@@ -2728,6 +2728,15 @@ class PlayerViewModel @Inject constructor(
         searchStateHolder.onSearchQuerySubmitted(query)
     }
 
+    private val _searchRequest = MutableStateFlow<SearchRequest?>(null)
+
+    /** Something a link wants the Search screen to show. */
+    val searchRequest: StateFlow<SearchRequest?> = _searchRequest.asStateFlow()
+
+    fun requestSearch(request: SearchRequest?) {
+        _searchRequest.value = request
+    }
+
     suspend fun songsOf(collection: com.theveloper.pixelplay.data.youtube.YouTubeCollection): List<Song> =
         searchStateHolder.songsOf(collection)
 
@@ -3284,3 +3293,8 @@ internal fun parsePersistedLyrics(rawLyrics: String?): Lyrics? {
         !it.synced.isNullOrEmpty() || !it.plain.isNullOrEmpty()
     }
 }
+
+data class SearchRequest(
+    val query: String? = null,
+    val collection: com.theveloper.pixelplay.data.youtube.YouTubeCollection? = null,
+)

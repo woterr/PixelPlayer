@@ -1,5 +1,13 @@
 package com.theveloper.pixelplay
 
+import android.nfc.NfcAdapter
+import com.theveloper.pixelplay.data.links.AppLink
+import com.theveloper.pixelplay.data.links.AppLinkOpener
+import com.theveloper.pixelplay.data.links.AppLinks
+import com.theveloper.pixelplay.data.links.LinkTarget
+import com.theveloper.pixelplay.data.preferences.FeatureFlagsRepository
+import com.theveloper.pixelplay.presentation.viewmodel.SearchRequest
+import java.io.IOException
 import com.theveloper.pixelplay.presentation.navigation.navigateSafely
 
 // import androidx.compose.ui.platform.LocalView // No longer needed for this
@@ -187,12 +195,15 @@ class MainActivity : ComponentActivity() {
     lateinit var syncManager: SyncManager
 
     @Inject
+    lateinit var appLinkOpener: AppLinkOpener
+
+    @Inject
     lateinit var jamTrackResolver: com.theveloper.pixelplay.data.jam.JamTrackResolver
     @Inject
     lateinit var jamSessionManager: com.theveloper.pixelplay.data.jam.JamSessionManager
     private var jamSyncStarted = false
     // For handling shortcut navigation - using StateFlow so composables can observe changes
-    private val _pendingPlaylistNavigation = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    private val _pendingNavigation = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     private val _pendingShuffleAll = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     private val requestAllFilesAccessLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { _ ->
@@ -227,7 +238,7 @@ class MainActivity : ComponentActivity() {
         // Data loading is handled via optimistic UI and smooth transitions.
         splashScreen.setKeepOnScreenCondition { false }
 
-        if (!jamSyncStarted) {
+        if (FeatureFlagsRepository.JAM_AVAILABLE && !jamSyncStarted) {
             jamSyncStarted = true
             com.theveloper.pixelplay.presentation.jam.JamPlaybackCoordinator(
                 jamSessionManager,
@@ -373,6 +384,59 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
+    /** The link in a tapped address, a scanned tag or code, or text shared from another app. */
+    private fun linkIn(intent: Intent): AppLink? = when (intent.action) {
+        Intent.ACTION_VIEW, NfcAdapter.ACTION_NDEF_DISCOVERED -> intent.dataString?.let(AppLinks::parse)
+        Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let(AppLinks::find)
+        else -> null
+    }
+
+    private fun openLink(link: AppLink) {
+        when (link) {
+            is AppLink.Jam -> if (FeatureFlagsRepository.JAM_AVAILABLE) {
+                playerViewModel.openJamInvite(link.code)
+                playerViewModel.showPlayer()
+            } else {
+                playerViewModel.sendToast(getString(R.string.link_unknown))
+            }
+            is AppLink.Search -> {
+                playerViewModel.requestSearch(SearchRequest(query = link.query))
+                _pendingNavigation.value = Screen.Search.route
+            }
+            else -> lifecycleScope.launch {
+                val target = try {
+                    appLinkOpener.open(link)
+                } catch (e: IOException) {
+                    LogUtils.w(this@MainActivity, "Could not open link: $e")
+                    playerViewModel.sendToast(getString(R.string.link_no_connection))
+                    return@launch
+                }
+                if (target == null) {
+                    playerViewModel.sendToast(getString(R.string.link_not_found))
+                    return@launch
+                }
+                show(target)
+            }
+        }
+    }
+
+    private fun show(target: LinkTarget) {
+        when (target) {
+            is LinkTarget.Play -> Unit
+            is LinkTarget.ArtistPage -> _pendingNavigation.value = Screen.ArtistDetail.createRoute(target.id)
+            is LinkTarget.AlbumPage -> _pendingNavigation.value = Screen.AlbumDetail.createRoute(target.id)
+            is LinkTarget.PlaylistPage -> _pendingNavigation.value = Screen.PlaylistDetail.createRoute(target.id)
+            is LinkTarget.YouTubePlaylist -> if (target.songs.isEmpty()) {
+                playerViewModel.requestSearch(SearchRequest(collection = target.collection))
+                _pendingNavigation.value = Screen.Search.route
+            }
+        }
+        target.songs.firstOrNull()?.let {
+            playerViewModel.showAndPlaySong(it, target.songs)
+            playerViewModel.showPlayer()
+        }
+    }
+
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
 
@@ -387,7 +451,7 @@ class MainActivity : ComponentActivity() {
             // Handle playlist shortcut
             intent.action == MainActivityIntentContract.ACTION_OPEN_PLAYLIST -> {
                 intent.getStringExtra(MainActivityIntentContract.EXTRA_PLAYLIST_ID)?.let { playlistId ->
-                    _pendingPlaylistNavigation.value = playlistId
+                    _pendingNavigation.value = Screen.PlaylistDetail.createRoute(playlistId)
                 }
                 intent.action = null
             }
@@ -396,33 +460,14 @@ class MainActivity : ComponentActivity() {
                 playerViewModel.showPlayer()
             }
 
-            intent.action == android.content.Intent.ACTION_VIEW &&
-                intent.data?.scheme == com.theveloper.pixelplay.data.jam.JamDeepLinks.SCHEME -> {
-                when (val link = com.theveloper.pixelplay.data.jam.JamDeepLinks.parse(intent.data)) {
-                    is com.theveloper.pixelplay.data.jam.JamDeepLink.Join -> {
-                        playerViewModel.openJamInvite(link.code)
-                        playerViewModel.showPlayer()
-                    }
+            linkIn(intent) != null -> {
+                linkIn(intent)?.let(::openLink)
+                clearExternalIntentPayload(intent)
+            }
 
-                    is com.theveloper.pixelplay.data.jam.JamDeepLink.Track -> {
-                        lifecycleScope.launch {
-                            val song = jamTrackResolver.resolve(
-                                com.theveloper.pixelplay.data.jam.JamTrackRef(
-                                    provider = "youtube",
-                                    youtubeId = link.youtubeId,
-                                    title = "",
-                                    artist = "",
-                                )
-                            )
-                            song?.let {
-                                playerViewModel.showAndPlaySong(it)
-                                playerViewModel.showPlayer()
-                            }
-                        }
-                    }
-
-                    null -> Unit
-                }
+            // Shared text without a link in it.
+            intent.action == Intent.ACTION_SEND && intent.type == "text/plain" -> {
+                playerViewModel.sendToast(getString(R.string.link_unknown))
                 clearExternalIntentPayload(intent)
             }
 
@@ -571,23 +616,23 @@ class MainActivity : ComponentActivity() {
         // isMediaControllerReady used below for playlist navigation gate
         val isMediaControllerReady by playerViewModel.isMediaControllerReady.collectAsStateWithLifecycle()
         
-        // Observe pending playlist navigation
-        val pendingPlaylistNav by _pendingPlaylistNavigation.collectAsStateWithLifecycle()
-        var processedPlaylistId by remember { mutableStateOf<String?>(null) }
+        // Observe pending navigation
+        val pendingRoute by _pendingNavigation.collectAsStateWithLifecycle()
+        var processedRoute by remember { mutableStateOf<String?>(null) }
         
-        LaunchedEffect(pendingPlaylistNav, isMediaControllerReady) {
-            val playlistId = pendingPlaylistNav
-            // Only process if we have a new playlist ID that hasn't been processed yet
-            if (playlistId != null && playlistId != processedPlaylistId && isMediaControllerReady) {
-                processedPlaylistId = playlistId
+        LaunchedEffect(pendingRoute, isMediaControllerReady) {
+            val route = pendingRoute
+            // Only process if we have a new route that hasn't been processed yet
+            if (route != null && route != processedRoute && isMediaControllerReady) {
+                processedRoute = route
                 // Wait for navigation graph to be ready (retry with delay)
                 var success = false
                 var attempts = 0
                 while (!success && attempts < 50) { // 5 seconds max
                     try {
-                        success = navController.navigateSafely(Screen.PlaylistDetail.createRoute(playlistId))
+                        success = navController.navigateSafely(route)
                         if (success) {
-                            _pendingPlaylistNavigation.value = null
+                            _pendingNavigation.value = null
                         } else {
                             delay(100)
                             attempts++
@@ -597,9 +642,9 @@ class MainActivity : ComponentActivity() {
                         attempts++
                     }
                 }
-            } else if (playlistId == null) {
-                // Reset so the same playlist can be opened again
-                processedPlaylistId = null
+            } else if (route == null) {
+                // Reset so the same page can be opened again
+                processedRoute = null
             }
         }
 

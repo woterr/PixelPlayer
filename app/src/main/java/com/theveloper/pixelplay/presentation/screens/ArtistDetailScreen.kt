@@ -2,6 +2,7 @@
 
 package com.theveloper.pixelplay.presentation.screens
 
+import com.theveloper.pixelplay.presentation.components.links.LinkShareButton
 import com.theveloper.pixelplay.presentation.navigation.navigateSafely
 import com.theveloper.pixelplay.presentation.navigation.navigateSafelyReplacing
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -839,6 +840,7 @@ private fun SharedArtistTopBarProbe(
             fadeSubtitleOnCollapse = false,
             syncStatusBarWithContainer = false,
             actions = {
+                LinkShareButton(Modifier.padding(top = 4.dp)) { linkFor(artist) }
                 Box(
                     modifier = Modifier.padding(end = 12.dp, top = 4.dp)
                 ) {
@@ -1026,6 +1028,12 @@ private fun CustomCollapsingTopBar(
 
                 // Image edit button (visible only when header is mostly expanded)
                 if (collapseFraction < 0.5f) {
+                    LinkShareButton(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(end = 60.dp, top = 4.dp)
+                            .graphicsLayer { alpha = 1f - (collapseFraction * 4).coerceAtMost(1f) }
+                    ) { linkFor(artist) }
                     var showImageMenu by remember { mutableStateOf(false) }
                     Box(
                         modifier = Modifier

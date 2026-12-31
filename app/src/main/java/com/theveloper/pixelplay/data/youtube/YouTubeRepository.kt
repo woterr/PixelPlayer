@@ -162,6 +162,32 @@ class YouTubeRepository @Inject constructor(
         )
     }
 
+    /** A page opened by its address, with the id the rest of the app knows it by. */
+    data class OpenedPage(val id: Long, val collection: YouTubeCollection)
+
+    suspend fun openPage(browseId: String): OpenedPage? {
+        val page = innerTube.fetchPage(browseId) ?: return null
+        val id = when (page.kind) {
+            YouTubeCollection.Kind.ARTIST -> artistIdFor(page.title)
+            YouTubeCollection.Kind.ALBUM -> albumIdFor(browseId)
+            YouTubeCollection.Kind.PLAYLIST -> 0L
+        }
+        if (id != 0L) {
+            catalog.rememberPage(YouTubeEntityRow(id, page.title, browseId, page.artistName, page.artworkUrl))
+        }
+        return OpenedPage(id, page)
+    }
+
+    suspend fun pageIdOf(id: Long): String? = catalog.page(id)?.browseId
+
+    suspend fun browseIdOf(handle: String): String? = innerTube.resolveHandle(handle)
+
+    /** A song opened by its video id. Null when YouTube does not know it. */
+    suspend fun song(videoId: String): Song? {
+        catalog.shownSong(songIdFor(videoId).toString())?.let { return it }
+        return innerTube.fetchTrack(videoId)?.let(::toSong)
+    }
+
     /** Rebuilds the song of a queued `ytmusic://` item, e.g. after a restart. */
     fun songFromUri(contentUri: String, artworkUrl: String?, durationMs: Long = 0L): Song? =
         YtSongUri.track(contentUri, artworkUrl)?.let(::toSong)

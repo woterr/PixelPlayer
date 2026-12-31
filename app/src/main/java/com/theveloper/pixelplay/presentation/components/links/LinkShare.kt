@@ -1,0 +1,240 @@
+package com.theveloper.pixelplay.presentation.components.links
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Nfc
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import com.theveloper.pixelplay.R
+import com.theveloper.pixelplay.data.links.AppLinkOpener
+import com.theveloper.pixelplay.data.links.NfcTagWriter
+import com.theveloper.pixelplay.data.links.ShareLink
+import com.theveloper.pixelplay.presentation.components.SmartImage
+import com.theveloper.pixelplay.presentation.components.jam.PixelQrCode
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+
+@HiltViewModel
+class LinkShareViewModel @Inject constructor(val links: AppLinkOpener) : ViewModel()
+
+/** Opens [LinkShareSheet] for the thing [link] describes. */
+@Composable
+fun LinkShareButton(modifier: Modifier = Modifier, link: suspend AppLinkOpener.() -> ShareLink) {
+    var open by remember { mutableStateOf(false) }
+    FilledIconButton(
+        onClick = { open = true },
+        modifier = modifier,
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
+        Icon(Icons.Rounded.QrCode2, contentDescription = stringResource(R.string.link_share_action))
+    }
+    if (open) {
+        val links = hiltViewModel<LinkShareViewModel>().links
+        var ready by remember { mutableStateOf<ShareLink?>(null) }
+        LaunchedEffect(Unit) { ready = links.link() }
+        ready?.let { LinkShareSheet(it, onDismiss = { open = false }) }
+    }
+}
+
+/** QR code, NFC tag and link for a song, album, artist or playlist. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LinkShareSheet(link: ShareLink, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var startsPlaying by remember { mutableStateOf(false) }
+    val appLink = link.playLink?.takeIf { startsPlaying } ?: link.appLink
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                SmartImage(
+                    model = link.artworkUrl,
+                    contentDescription = null,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.size(64.dp),
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = link.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (link.subtitle.isNotBlank()) {
+                        Text(
+                            text = link.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    PixelQrCode(content = appLink, modifier = Modifier.size(196.dp))
+                    Text(
+                        text = stringResource(
+                            if (link.thisPhoneOnly) R.string.link_this_phone_only else R.string.share_scan_to_play
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+
+            if (link.playLink != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.link_play_when_opened), Modifier.weight(1f))
+                    Switch(checked = startsPlaying, onCheckedChange = { startsPlaying = it })
+                }
+            }
+
+            NfcWriteButton(appLink)
+
+            if (link.webUrl != null) {
+                ActionButton(Icons.Rounded.Share, stringResource(R.string.share_youtube_link)) {
+                    context.shareText("${link.title}\n${link.webUrl}", link.title)
+                }
+            }
+            OutlinedButton(
+                onClick = {
+                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                        .setPrimaryClip(ClipData.newPlainText(link.title, link.webUrl ?: appLink))
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(stringResource(R.string.share_copy_link), Modifier.padding(start = 8.dp))
+            }
+        }
+    }
+}
+
+/** Nothing is shown on phones without NFC. */
+@Composable
+fun NfcWriteButton(link: String) {
+    val activity = LocalActivity.current ?: return
+    val context = LocalContext.current
+    val writer = remember(activity) { NfcTagWriter(activity) }
+    if (!writer.isSupported) return
+
+    var writing by remember { mutableStateOf(false) }
+    var result by remember(link) { mutableStateOf<NfcTagWriter.Result?>(null) }
+    if (writing) {
+        DisposableEffect(link) {
+            writer.start(link) { outcome ->
+                activity.runOnUiThread {
+                    result = outcome
+                    if (outcome == NfcTagWriter.Result.WRITTEN) writing = false
+                }
+            }
+            onDispose { writer.stop() }
+        }
+    }
+
+    val label = when {
+        result == NfcTagWriter.Result.WRITTEN -> R.string.nfc_written
+        result == NfcTagWriter.Result.READ_ONLY -> R.string.nfc_read_only
+        result == NfcTagWriter.Result.TOO_SMALL -> R.string.nfc_too_small
+        result == NfcTagWriter.Result.FAILED -> R.string.nfc_failed
+        writing -> R.string.nfc_hold_tag
+        else -> R.string.nfc_write
+    }
+    ActionButton(Icons.Rounded.Nfc, stringResource(label)) {
+        result = null
+        when {
+            writing -> writing = false
+            writer.isOn -> writing = true
+            else -> runCatching { context.startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) }
+        }
+    }
+}
+
+@Composable
+private fun ActionButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    FilledTonalButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+        Text(label, Modifier.padding(start = 8.dp))
+    }
+}
+
+private fun Context.shareText(text: String, subject: String) {
+    val send = Intent(Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(Intent.EXTRA_SUBJECT, subject)
+        .putExtra(Intent.EXTRA_TEXT, text)
+    startActivity(Intent.createChooser(send, subject))
+}

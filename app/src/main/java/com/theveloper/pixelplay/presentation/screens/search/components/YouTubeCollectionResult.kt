@@ -43,6 +43,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.data.model.Song
+import com.theveloper.pixelplay.data.links.AppLinkOpener
+import com.theveloper.pixelplay.presentation.components.links.LinkShareButton
 import com.theveloper.pixelplay.data.youtube.YouTubeCollection
 import com.theveloper.pixelplay.presentation.components.SmartImage
 import com.theveloper.pixelplay.presentation.components.SmartImageListTargetSize
@@ -134,7 +136,7 @@ fun YouTubeCollectionSheet(
                         contentDescription = null,
                         modifier = Modifier.size(96.dp).clip(collection.coverShape),
                     )
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = collection.title,
                             style = MaterialTheme.typography.headlineSmall,
@@ -150,6 +152,7 @@ fun YouTubeCollectionSheet(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    LinkShareButton { AppLinkOpener.linkFor(collection) }
                 }
             }
             val loaded = songs

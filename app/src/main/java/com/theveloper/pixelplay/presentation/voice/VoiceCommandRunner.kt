@@ -45,6 +45,7 @@ class VoiceCommandRunner(
     private val library: VoiceLibraryLookup,
     private val jamHost: VoiceJamHost? = null,
 ) {
+    private val jams = jamHost?.takeIf { com.theveloper.pixelplay.data.preferences.FeatureFlagsRepository.JAM_AVAILABLE }
 
     private companion object {
         const val MAX_SONG_RESULTS = 10
@@ -266,11 +267,11 @@ class VoiceCommandRunner(
 
         is VoiceCommand.Seek -> applySeek(command)
 
-        is VoiceCommand.StartJam -> jamHost?.startJam() ?: JAM_UNAVAILABLE
-        is VoiceCommand.JoinJam -> jamHost?.joinJam(command.code) ?: JAM_UNAVAILABLE
-        VoiceCommand.LeaveJam -> jamHost?.leaveJam() ?: JAM_UNAVAILABLE
+        is VoiceCommand.StartJam -> jams?.startJam() ?: JAM_UNAVAILABLE
+        is VoiceCommand.JoinJam -> jams?.joinJam(command.code) ?: JAM_UNAVAILABLE
+        VoiceCommand.LeaveJam -> jams?.leaveJam() ?: JAM_UNAVAILABLE
         VoiceCommand.SyncLyrics -> jamHost?.syncLyrics() ?: JAM_UNAVAILABLE
-        VoiceCommand.WhoIsListening -> jamHost?.whoIsListening() ?: JAM_UNAVAILABLE
+        VoiceCommand.WhoIsListening -> jams?.whoIsListening() ?: JAM_UNAVAILABLE
     }
 
     private suspend fun applyRepeatMode(mode: String): String {
