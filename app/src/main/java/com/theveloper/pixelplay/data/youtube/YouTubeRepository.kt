@@ -139,15 +139,15 @@ class YouTubeRepository @Inject constructor(
     data class AlbumPage(val album: Album, val songs: List<Song>)
 
     /**
-     * The page of an artist, found by the page id when it is known and else by the exact name, so
+     * The page of an artist, found by the page id when it is known and else by the name, so
      * it also works for artists in the library. Null when YouTube has no such artist; throws when
      * it cannot be reached. [knownName] is the name in the library, if any.
      */
     suspend fun artistPage(id: Long, knownName: String?): ArtistPage? {
         val known = catalog.page(id)
         val name = known?.name ?: knownName ?: catalog.artistName(id) ?: return null
-        val browseId = known?.browseId ?: innerTube.search(name, YouTubeSearchCategory.ARTISTS).collections
-            .firstOrNull { it.title.equals(name, ignoreCase = true) }?.browseId ?: return null
+        val browseId = known?.browseId ?: artistIdNamed(name, name)
+            ?: firstArtistOf(name)?.let { artistIdNamed(name, it) } ?: return null
         val page = innerTube.fetchArtist(browseId) ?: return null
         return ArtistPage(
             artist = Artist(id = id, name = name, songCount = 0, imageUrl = page.artworkUrl),
@@ -159,6 +159,9 @@ class YouTubeRepository @Inject constructor(
             allSongsId = page.allSongsId,
         )
     }
+
+    private suspend fun artistIdNamed(name: String, query: String): String? =
+        artistNamed(name, innerTube.search(query, YouTubeSearchCategory.ARTISTS).collections) { it.title }?.browseId
 
     /** Everything the artist's page lists as a song, most played first. */
     suspend fun allSongs(page: ArtistPage): List<Song> =

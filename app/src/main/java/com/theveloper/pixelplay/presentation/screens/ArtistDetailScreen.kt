@@ -347,6 +347,9 @@ fun ArtistDetailScreen(
                         if (uiState.isPageLoading) {
                             item(key = "artist_page_loading", contentType = "artist_loading") { ArtistPageLoading() }
                         }
+                        if (uiState.isPageUnreachable) {
+                            item(key = "artist_page_unreachable", contentType = "artist_notice") { YouTubeUnreachableNotice(viewModel::retry) }
+                        }
                         if (uiState.page != null && albumSections.isNotEmpty()) {
                             item(key = "artist_library_title", contentType = "artist_title") {
                                 ArtistSectionTitle(stringResource(R.string.artist_in_library))

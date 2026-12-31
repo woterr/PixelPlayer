@@ -2726,6 +2726,10 @@ class PlayerViewModel @Inject constructor(
         _searchRequest.value = request
     }
 
+    /** The id of an artist found on YouTube, which opens their page. */
+    suspend fun artistPageIdOf(collection: com.theveloper.pixelplay.data.youtube.YouTubeCollection): Long? =
+        searchStateHolder.artistPageIdOf(collection)
+
     suspend fun songsOf(collection: com.theveloper.pixelplay.data.youtube.YouTubeCollection): List<Song> =
         searchStateHolder.songsOf(collection)
 

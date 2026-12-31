@@ -17,6 +17,7 @@ import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.playback.haptics.BeatHaptics
 import com.theveloper.pixelplay.data.repository.MusicRepository
 import com.theveloper.pixelplay.data.service.player.DualPlayerEngine
+import com.theveloper.pixelplay.data.youtube.YouTubeArtistRepair
 import com.theveloper.pixelplay.data.youtube.YouTubeRepository
 import com.theveloper.pixelplay.data.youtube.YtSongUri
 import com.theveloper.pixelplay.utils.MediaItemBuilder
@@ -53,6 +54,7 @@ class PlaybackExtrasController @Inject constructor(
     private val jam: JamSessionManager,
     private val mediaMapper: MediaMapper,
     private val beatHaptics: BeatHaptics,
+    private val artistRepair: YouTubeArtistRepair,
 ) {
     private lateinit var scope: CoroutineScope
     private var extras = PlaybackExtras()
@@ -67,6 +69,15 @@ class PlaybackExtrasController @Inject constructor(
     fun start(scope: CoroutineScope) {
         this.scope = scope
         youTube.warmUpStreams()
+        scope.launch(Dispatchers.IO) {
+            try {
+                artistRepair.run()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Could not correct old artist names")
+            }
+        }
         scope.launch {
             preferences.extras.collect { next ->
                 val previous = extras

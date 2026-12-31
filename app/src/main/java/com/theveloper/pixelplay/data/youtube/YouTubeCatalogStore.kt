@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -78,6 +79,14 @@ class YouTubeCatalogStore @Inject constructor(
         dao.songsByIds(ids).map { rows -> rows.map { it.toSong() } }
 
     suspend fun playedSongs(): List<Song> = dao.allSongs().map { it.toSong() }
+
+    /** Replaces the details of a played song and keeps when it was played. */
+    suspend fun correct(id: String, song: Song) {
+        val key = id.toLongOrNull() ?: return
+        val playedAt = dao.songsByIds(listOf(key)).first().firstOrNull()?.lastPlayed ?: return
+        synchronized(shown) { shown[id] = song }
+        recordPlayed(song.copy(id = id), playedAt)
+    }
 
     fun shownSong(id: String): Song? = synchronized(shown) { shown[id] }
 

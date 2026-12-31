@@ -36,7 +36,7 @@ data class TodaysMix(val day: Long, val kind: MixKind, val picks: List<MixPick>)
     /** The played artists it leans on most, by what is really in it. */
     val mainArtists: List<String>
         get() = picks.filter { it.reason == MixReason.FAMILIAR || it.reason == MixReason.REDISCOVERED }
-            .filterNot { it.song.artist.isBlank() || it.song.artist.startsWith("<unknown") }
+            .filterNot { it.song.artist.none(Char::isLetterOrDigit) || it.song.artist.startsWith("<unknown") }
             .groupBy { DailyMixBuilder.artistKeyOf(it.song) }.values
             .sortedByDescending { it.size }.take(3).map { it.first().song.artist.substringBefore(',').trim() }
 }

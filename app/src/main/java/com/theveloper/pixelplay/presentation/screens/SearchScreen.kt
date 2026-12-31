@@ -326,11 +326,21 @@ fun SearchScreen(
     val isYouTubeUnreachable by playerViewModel.isYouTubeSearchUnreachable.collectAsStateWithLifecycle()
     val sections = remember(searchResults, currentFilter) { searchSections(searchResults, currentFilter) }
     var openCollection by remember { mutableStateOf<YouTubeCollection?>(null) }
+    val openScope = rememberCoroutineScope()
+    val onOpenCollection: (YouTubeCollection) -> Unit = { collection ->
+        if (collection.kind == YouTubeCollection.Kind.ARTIST) {
+            openScope.launch {
+                playerViewModel.artistPageIdOf(collection)?.let { navController.navigateSafely(Screen.ArtistDetail.createRoute(it)) }
+            }
+        } else {
+            openCollection = collection
+        }
+    }
     val searchRequest by playerViewModel.searchRequest.collectAsStateWithLifecycle()
     LaunchedEffect(searchRequest) {
         val request = searchRequest ?: return@LaunchedEffect
         request.query?.let { searchQuery = it }
-        request.collection?.let { openCollection = it }
+        request.collection?.let { onOpenCollection(it) }
         playerViewModel.requestSearch(null)
     }
     var isSearchFocused by remember { mutableStateOf(false) }
@@ -681,7 +691,7 @@ fun SearchScreen(
                                         onRetry = { playerViewModel.performSearch(searchQuery) },
                                         currentFilter = currentFilter,
                                         onSeeAll = playerViewModel::updateSearchFilter,
-                                        onOpenCollection = { openCollection = it },
+                                        onOpenCollection = onOpenCollection,
                                         searchQuery = searchQuery,
                                         playerViewModel = playerViewModel,
                                         onItemSelected = {
@@ -1069,7 +1079,7 @@ fun SearchResultSectionHeader(title: String, onSeeAll: (() -> Unit)? = null) {
 }
 
 @Composable
-private fun YouTubeUnreachableNotice(onRetry: () -> Unit) {
+internal fun YouTubeUnreachableNotice(onRetry: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(26.dp),
         color = MaterialTheme.colorScheme.secondaryContainer,

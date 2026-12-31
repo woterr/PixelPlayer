@@ -1403,7 +1403,7 @@ class InnerTubeClient @Inject constructor(
 /** Views, plays and lengths, which stand where the artist does in some rows. */
 private val COUNTED = Regex(""" views|^\d[\d.,]*\s?[KMB]? plays?$|^\d+(:\d\d)+$""", RegexOption.IGNORE_CASE)
 
-private fun String.isLikelyArtist(): Boolean {
+internal fun String.isLikelyArtist(): Boolean {
     val value = trim()
     if (value.none(Char::isLetterOrDigit) || value.length > 80) return false
     if (value.all { it.isDigit() } || COUNTED.containsMatchIn(value)) return false

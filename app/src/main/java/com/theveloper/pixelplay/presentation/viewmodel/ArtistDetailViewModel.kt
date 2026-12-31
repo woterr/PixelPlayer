@@ -46,6 +46,8 @@ data class ArtistDetailUiState(
     val page: YouTubeRepository.ArtistPage? = null,
     val topSongs: List<Song> = emptyList(),
     val isPageLoading: Boolean = false,
+    /** YouTube Music could not be reached, so only the library is shown. */
+    val isPageUnreachable: Boolean = false,
     val effectiveImageUrl: String? = null,
     val isLoading: Boolean = false,
     val error: String? = null
@@ -104,11 +106,16 @@ class ArtistDetailViewModel @Inject constructor(
 
     private var currentLoadJob: Job? = null
 
+    fun retry() {
+        _uiState.value.artist?.let { loadArtistData(it.id) }
+    }
+
     private fun loadArtistData(id: Long) {
         currentLoadJob?.cancel()
         currentLoadJob = viewModelScope.launch {
             Log.d("ArtistDebug", "loadArtistData: id=$id")
-            _uiState.update { it.copy(isLoading = true, error = null) }
+            // What is on the screen stays there while the rest is tried again.
+            _uiState.update { it.copy(isLoading = it.artist?.id != id, error = null) }
             val isYouTube = YouTubeRepository.isYouTubeArtistId(id)
             try {
                 val saved = combine(
@@ -173,6 +180,7 @@ class ArtistDetailViewModel @Inject constructor(
                             page = page,
                             topSongs = remote.songs,
                             isPageLoading = remote.isLoading,
+                            isPageUnreachable = remote.error != null,
                             effectiveImageUrl = effectiveUrl,
                             isLoading = false
                         )

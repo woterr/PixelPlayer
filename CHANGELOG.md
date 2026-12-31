@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.8.0-beta] - 2027-01-01
+## [0.8.1-beta] - 2027-01-01
 
 ### Added
 - **Theme studio:** Settings → Appearance → Theme studio sets the app's color, palette, contrast, pure black, corner roundness, motion, font and cover shapes, with a live preview. Themes can be saved, and shared by QR code, link or by tapping phones.
@@ -53,6 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **InnerTube Client:** Extended with charts, history, song radio, playlist paging, home-mix summaries and anonymous fallback pools.
 
 ### Fixed
+- **Artists from search:** Tapping an artist opens their full page. Names spelled differently from YouTube's, or several artists in one, are found too, and the page says when YouTube can't be reached.
+- **Artist names:** Songs saved with a dot or a play count as their artist get the right name.
 - The mix on the home page was made anew at every start and hardly differed from day to day, and skipped songs were chosen more often.
 - YouTube songs that kept loading or never started: they were requested in a way YouTube slows down.
 - YouTube songs that showed up without their album or artist.

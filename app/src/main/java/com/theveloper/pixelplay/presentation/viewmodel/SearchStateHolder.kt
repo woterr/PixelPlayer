@@ -204,6 +204,8 @@ class SearchStateHolder @Inject constructor(
         }
     }
 
+    suspend fun artistPageIdOf(collection: YouTubeCollection): Long? = youTubeRepository.pageIdFor(collection)
+
     suspend fun songsOf(collection: YouTubeCollection): List<Song> = try {
         youTubeRepository.collectionSongs(collection)
     } catch (cancellation: CancellationException) {
