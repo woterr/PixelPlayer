@@ -22,6 +22,7 @@
     <string name="extras_sponsorblock_title">Skip non-music parts</string>
     <string name="extras_sponsorblock_subtitle">Jumps over talking and ads in music videos, using the SponsorBlock community database</string>
     <string name="extras_haptics_title">Music haptics</string>
-    <string name="extras_haptics_subtitle">The phone vibrates with the music. Uses more battery.</string>
-    <string name="extras_haptics_unsupported">This phone cannot turn music into haptics</string>
+    <string name="extras_haptics_subtitle">The phone thumps with the kick and clicks with the snare, also with headphones. Uses more battery.</string>
+    <string name="extras_haptics_unsupported">This phone cannot vibrate</string>
+    <string name="extras_haptic_strength">Vibration strength</string>
 </resources>

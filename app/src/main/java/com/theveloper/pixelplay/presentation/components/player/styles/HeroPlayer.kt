@@ -87,6 +87,7 @@ internal fun HeroPlayer(model: StyledPlayerModel, actions: StyledPlayerActions, 
                 )
                 Box(Modifier.weight(1f))
                 LyricsButton(actions, ToggleColors(glass, ink, glass, ink), 44.dp)
+                HapticsButton(model, actions, glass, ink, scheme.primary, scheme.onPrimary)
                 CastButton(model, actions, glass, ink, scheme.primary, scheme.onPrimary)
                 CopyLinkButton(actions, glass, ink)
             }

@@ -82,7 +82,8 @@ internal fun GesturePlayer(model: StyledPlayerModel, actions: StyledPlayerAction
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.player_action_lyrics))
             }
-            Box(Modifier.align(Alignment.CenterEnd)) {
+            Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HapticsButton(model, actions, scheme.secondaryContainer, scheme.onSecondaryContainer, scheme.primary, scheme.onPrimary)
                 QueueButton(actions, scheme.secondaryContainer, scheme.onSecondaryContainer)
             }
         }

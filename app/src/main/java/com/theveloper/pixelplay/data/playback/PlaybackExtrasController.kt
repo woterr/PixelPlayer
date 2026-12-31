@@ -1,10 +1,8 @@
 package com.theveloper.pixelplay.data.playback
 
 import android.content.Context
-import android.media.audiofx.HapticGenerator
 import android.net.ConnectivityManager
 import android.net.Uri
-import android.os.Build
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -16,6 +14,7 @@ import androidx.media3.datasource.cache.CacheWriter
 import com.theveloper.pixelplay.data.jam.JamSessionManager
 import com.theveloper.pixelplay.data.media.MediaMapper
 import com.theveloper.pixelplay.data.model.Song
+import com.theveloper.pixelplay.data.playback.haptics.BeatHaptics
 import com.theveloper.pixelplay.data.repository.MusicRepository
 import com.theveloper.pixelplay.data.service.player.DualPlayerEngine
 import com.theveloper.pixelplay.data.youtube.YouTubeRepository
@@ -28,7 +27,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectIndexed
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -53,6 +52,7 @@ class PlaybackExtrasController @Inject constructor(
     private val youTube: YouTubeRepository,
     private val jam: JamSessionManager,
     private val mediaMapper: MediaMapper,
+    private val beatHaptics: BeatHaptics,
 ) {
     private lateinit var scope: CoroutineScope
     private var extras = PlaybackExtras()
@@ -62,7 +62,6 @@ class PlaybackExtrasController @Inject constructor(
     private var preloadJob: Job? = null
     private var activeWriter: CacheWriter? = null
     private var sponsorJob: Job? = null
-    private var haptics: HapticGenerator? = null
     private var retriedMediaId: String? = null
 
     fun start(scope: CoroutineScope) {
@@ -78,12 +77,12 @@ class PlaybackExtrasController @Inject constructor(
             }
         }
         scope.launch {
-            combine(
-                preferences.extras.map { it.musicHaptics }.distinctUntilChanged(),
-                engine.activeAudioSessionId,
-            ) { enabled, session -> session.takeIf { enabled && it != 0 } }
-                .distinctUntilChanged()
-                .collect(::attachHaptics)
+            preferences.extras.map { it.musicHaptics to it.hapticStrength }.distinctUntilChanged()
+                .collectIndexed { index, (on, strength) ->
+                    engine.setBeatHaptics(on, strength)
+                    // Not when the app starts, only when it was changed.
+                    if (on && index > 0) beatHaptics.preview()
+                }
         }
     }
 
@@ -101,7 +100,7 @@ class PlaybackExtrasController @Inject constructor(
 
     fun release() {
         activeWriter?.cancel()
-        attachHaptics(null)
+        engine.setBeatHaptics(false, 0f)
     }
 
     // --- Autoplay -------------------------------------------------------------------------
@@ -214,25 +213,11 @@ class PlaybackExtrasController @Inject constructor(
         return true
     }
 
-    // --- Haptics ------------------------------------------------------------------------------
-
-    private fun attachHaptics(audioSessionId: Int?) {
-        runCatching { haptics?.release() }
-        haptics = null
-        if (audioSessionId == null || !hapticsSupported()) return
-        haptics = runCatching { HapticGenerator.create(audioSessionId).apply { enabled = true } }
-            .onFailure { Timber.tag(TAG).w(it, "Music haptics unavailable") }
-            .getOrNull()
-    }
-
     companion object {
         private const val TAG = "PlaybackExtras"
         private const val REMAINING_BEFORE_RADIO = 2
         private const val PRELOAD_DELAY_MS = 4_000L
         private const val BUFFERED_ENOUGH_MS = 45_000L
         private const val METERED_PRELOAD_BYTES = 512L * 1024L
-
-        fun hapticsSupported(): Boolean =
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && HapticGenerator.isAvailable()
     }
 }

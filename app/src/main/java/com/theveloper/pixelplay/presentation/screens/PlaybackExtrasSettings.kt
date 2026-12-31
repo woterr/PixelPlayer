@@ -25,7 +25,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.data.playback.PlaybackExtras
-import com.theveloper.pixelplay.data.playback.PlaybackExtrasController
+import com.theveloper.pixelplay.data.playback.haptics.BeatHaptics
 import com.theveloper.pixelplay.presentation.viewmodel.PlaybackExtrasViewModel
 
 /** Autoplay, stream cache, speed, silence skipping, SponsorBlock and haptics. */
@@ -108,7 +108,7 @@ internal fun PlaybackExtrasSettings(viewModel: PlaybackExtrasViewModel = hiltVie
             onCheckedChange = { on -> viewModel.update { it.copy(sponsorBlock = on) } },
             leadingIcon = { SectionIcon(Icons.Rounded.SkipNext) },
         )
-        val hapticsSupported = remember { PlaybackExtrasController.hapticsSupported() }
+        val hapticsSupported = remember { BeatHaptics.isSupported(context) }
         SwitchSettingItem(
             title = stringResource(R.string.extras_haptics_title),
             subtitle = stringResource(
@@ -119,6 +119,11 @@ internal fun PlaybackExtrasSettings(viewModel: PlaybackExtrasViewModel = hiltVie
             leadingIcon = { SectionIcon(Icons.Rounded.Vibration) },
             enabled = hapticsSupported,
         )
+        if (extras.musicHaptics && hapticsSupported) {
+            RateSlider(R.string.extras_haptic_strength, extras.hapticStrength, PlaybackExtras.HAPTIC_RANGE) { strength ->
+                viewModel.update { it.copy(hapticStrength = strength) }
+            }
+        }
     }
 }
 

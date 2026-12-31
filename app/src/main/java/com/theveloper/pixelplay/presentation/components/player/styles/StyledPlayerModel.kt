@@ -51,6 +51,8 @@ internal data class StyledPlayerModel(
     val isCasting: Boolean,
     val isCastConnecting: Boolean,
     val isBluetoothActive: Boolean,
+    /** Null when the device cannot vibrate. */
+    val isHapticsOn: Boolean?,
 ) {
     /** Idle motion (sway, breathing) runs only for music you can hear on a player you can see. */
     val isAlive: Boolean get() = isPlaying && isAnimating
@@ -74,6 +76,7 @@ internal data class StyledPlayerActions(
     val onArtist: () -> Unit,
     val onCopyLink: () -> Unit,
     val onShare: () -> Unit,
+    val onHaptics: () -> Unit,
     val onPickStyle: () -> Unit,
 )
 

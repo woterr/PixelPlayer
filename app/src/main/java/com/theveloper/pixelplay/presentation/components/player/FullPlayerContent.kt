@@ -69,6 +69,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.theveloper.pixelplay.data.playback.haptics.BeatHaptics
+import com.theveloper.pixelplay.presentation.viewmodel.PlaybackExtrasViewModel
 import com.theveloper.pixelplay.presentation.components.jam.SongShareSheet
 import com.theveloper.pixelplay.presentation.components.links.TapToShareFromPlayer
 import androidx.compose.runtime.getValue
@@ -252,6 +255,12 @@ fun FullPlayerContent(
     val song = currentSong ?: retainedSong ?: return // Keep the player visible while transitioning
     var showSongInfoBottomSheet by remember { mutableStateOf(false) }
     var showShareSheet by rememberSaveable { mutableStateOf(false) }
+    val extrasViewModel = hiltViewModel<PlaybackExtrasViewModel>()
+    val playbackExtras by extrasViewModel.extras.collectAsStateWithLifecycle()
+    val playerContext = LocalContext.current
+    val canVibrate = remember { BeatHaptics.isSupported(playerContext) }
+    val hapticsOn = playbackExtras.musicHaptics.takeIf { canVibrate }
+    val onHapticsToggle = { extrasViewModel.update { it.copy(musicHaptics = !it.musicHaptics) } }
     var showLyricsSheet by remember { mutableStateOf(false) }
     var showArtistPicker by rememberSaveable { mutableStateOf(false) }
     
@@ -581,7 +590,9 @@ fun FullPlayerContent(
             onShuffleToggle = onShuffleToggle,
             onRepeatToggle = onRepeatToggle,
             onFavoriteToggle = onFavoriteToggle,
-            onShare = { showShareSheet = true }
+            onShare = { showShareSheet = true },
+            hapticsOn = hapticsOn,
+            onHapticsToggle = onHapticsToggle
         )
     }
 
@@ -719,6 +730,7 @@ fun FullPlayerContent(
                     isCasting = isRemotePlaybackActive,
                     isCastConnecting = isCastConnecting,
                     isBluetoothActive = isBluetoothEnabled && !bluetoothName.isNullOrEmpty(),
+                    isHapticsOn = hapticsOn,
                 ),
                 actions = StyledPlayerActions(
                     onPlayPause = onPlayPause,
@@ -737,6 +749,7 @@ fun FullPlayerContent(
                     onArtist = onSongMetadataArtistClick,
                     onCopyLink = { playerViewModel.copyShareLink(song) },
                     onShare = { showShareSheet = true },
+                    onHaptics = onHapticsToggle,
                     onPickStyle = { showStylePicker = true },
                 ),
                 positionProvider = currentPositionProvider,
@@ -1252,7 +1265,9 @@ private fun FullPlayerControlsSection(
     onShuffleToggle: () -> Unit,
     onRepeatToggle: () -> Unit,
     onFavoriteToggle: () -> Unit,
-    onShare: () -> Unit
+    onShare: () -> Unit,
+    hapticsOn: Boolean?,
+    onHapticsToggle: () -> Unit
 ) {
     val motionScheme = MaterialTheme.motionScheme
     val controlSpatialSpec = remember(motionScheme) { motionScheme.fastSpatialSpec<Float>() }
@@ -1316,7 +1331,9 @@ private fun FullPlayerControlsSection(
                 onShuffleToggle = onShuffleToggle,
                 onRepeatToggle = onRepeatToggle,
                 onFavoriteToggle = onFavoriteToggle,
-                onShare = onShare
+                onShare = onShare,
+                hapticsOn = hapticsOn,
+                onHapticsToggle = onHapticsToggle
             )
         }
     }
@@ -2678,19 +2695,21 @@ private fun BottomToggleRow(
     onShuffleToggle: () -> Unit,
     onRepeatToggle: () -> Unit,
     onFavoriteToggle: () -> Unit,
-    onShare: () -> Unit
+    onShare: () -> Unit,
+    hapticsOn: Boolean?,
+    onHapticsToggle: () -> Unit
 ) {
     val isFavorite = isFavoriteProvider()
     val burst = rememberLikeBurst(LocalMaterialTheme.current)
-    val squeeze = rememberButtonSqueeze(4)
+    val squeeze = rememberButtonSqueeze(if (hapticsOn == null) 4 else 5)
     val rowCorners = 60.dp
     val inactiveBg = LocalMaterialTheme.current.onSurface.copy(alpha = 0.07f)
     val inactiveContentColor = LocalMaterialTheme.current.onSurface
 
 
     Box(
-        // The hearts start at the third of the four buttons.
-        modifier = modifier.likeBurst(burst, centerX = 5f / 8f).background(
+        // The hearts start at the third button.
+        modifier = modifier.likeBurst(burst, centerX = 2.5f / (if (hapticsOn == null) 4 else 5)).background(
             color = LocalMaterialTheme.current.surfaceContainerLowest.copy(alpha = 0.7f),
             shape = AbsoluteSmoothCornerShape(
                 cornerRadiusBL = rowCorners,
@@ -2783,6 +2802,20 @@ private fun BottomToggleRow(
                 iconId = R.drawable.rounded_share_24,
                 contentDesc = stringResource(R.string.player_action_share)
             )
+            if (hapticsOn != null) {
+                ToggleSegmentButton(
+                    modifier = button(4),
+                    active = hapticsOn,
+                    activeColor = LocalMaterialTheme.current.primaryFixed,
+                    activeCornerRadius = rowCorners,
+                    activeContentColor = LocalMaterialTheme.current.onPrimaryFixed,
+                    inactiveColor = inactiveBg,
+                    inactiveContentColor = inactiveContentColor,
+                    onClick = onHapticsToggle,
+                    iconId = R.drawable.rounded_vibration_24,
+                    contentDesc = stringResource(R.string.extras_haptics_title)
+                )
+            }
         }
     }
 }

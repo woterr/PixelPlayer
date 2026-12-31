@@ -44,6 +44,8 @@ import com.theveloper.pixelplay.data.quality.SpatialAudioCapability
 import com.theveloper.pixelplay.data.quality.StreamingQuality
 import com.theveloper.pixelplay.data.telegram.TelegramRepository
 import com.theveloper.pixelplay.data.playback.StreamCache
+import com.theveloper.pixelplay.data.playback.haptics.BeatHaptics
+import com.theveloper.pixelplay.data.playback.haptics.BeatSink
 import com.theveloper.pixelplay.data.youtube.YouTubeRepository
 import com.theveloper.pixelplay.data.youtube.YtSongUri
 import com.theveloper.pixelplay.utils.envelope
@@ -235,6 +237,7 @@ class DualPlayerEngine @Inject constructor(
     private val telegramCacheManager: com.theveloper.pixelplay.data.telegram.TelegramCacheManager,
     private val connectivityStateHolder: com.theveloper.pixelplay.presentation.viewmodel.ConnectivityStateHolder,
     private val streamCache: StreamCache,
+    private val beatHaptics: BeatHaptics,
     private val downloadedSongs: com.theveloper.pixelplay.data.download.DownloadedSongs,
 ) {
     /** Songs that began from their downloaded file; a song never changes files halfway. */
@@ -1076,7 +1079,7 @@ class DualPlayerEngine @Inject constructor(
                 enableFloatOutput: Boolean,
                 enableAudioOutputPlaybackParams: Boolean
             ): AudioSink {
-                return DefaultAudioSink.Builder(context)
+                return BeatSink(DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(hiFiModeEnabled)
                     .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
                     .setAudioProcessorChain(
@@ -1085,7 +1088,7 @@ class DualPlayerEngine @Inject constructor(
                             SurroundDownmixProcessor()
                         )
                     )
-                    .build()
+                    .build(), beatHaptics)
             }
 
             override fun buildVideoRenderers(
@@ -1198,11 +1201,19 @@ class DualPlayerEngine @Inject constructor(
         playerB?.let(::applyExtras)
     }
 
+    fun setBeatHaptics(on: Boolean, strength: Float) {
+        val wasOn = beatHaptics.isOn
+        beatHaptics.set(on, strength)
+        if (beatHaptics.isOn == wasOn) return
+        if (::playerA.isInitialized) applyExtras(playerA)
+        playerB?.let(::applyExtras)
+    }
+
     private fun applyExtras(player: ExoPlayer) {
         player.playbackParameters = playbackSpeed
         player.skipSilenceEnabled = skipSilence
-        // Offloaded audio is decoded by the DSP, which cannot change speed or drop silence.
-        val processed = skipSilence || playbackSpeed != PlaybackParameters.DEFAULT
+        // Offloaded audio is decoded by the DSP, which cannot change speed or drop silence, and never shows its samples.
+        val processed = skipSilence || playbackSpeed != PlaybackParameters.DEFAULT || beatHaptics.isOn
         val mode = if (audioOffloadEnabled && !processed) {
             TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
         } else {

@@ -90,6 +90,9 @@ internal fun BentoPlayer(model: StyledPlayerModel, actions: StyledPlayerActions,
                     modifier = Modifier.padding(horizontal = 8.dp),
                 )
             }
+            model.isHapticsOn?.let { on ->
+                ToggleTile(on, painterResource(R.drawable.rounded_vibration_24), stringResource(R.string.extras_haptics_title), tile, onTile, actions.onHaptics)
+            }
             CastTile(model, actions, tile, onTile)
             IconTile(rememberVectorPainter(Icons.Rounded.Link), stringResource(R.string.player_action_copy_link), tile, onTile, actions.onCopyLink)
         }

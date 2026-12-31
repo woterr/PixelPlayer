@@ -460,6 +460,7 @@ internal fun StyleTopBar(
         )
         Spacer(Modifier.weight(1f))
         extra()
+        HapticsButton(model, actions, container, content, activeContainer, activeContent)
         CastButton(model, actions, container, content, activeContainer, activeContent)
         CopyLinkButton(actions, container, content)
         QueueButton(actions, container, content)
@@ -529,6 +530,27 @@ internal fun ShareButton(actions: StyledPlayerActions, container: Color, content
     content = content,
     size = size,
 )
+
+/** Beats on the vibration motor. */
+@Composable
+internal fun HapticsButton(
+    model: StyledPlayerModel,
+    actions: StyledPlayerActions,
+    container: Color,
+    content: Color,
+    activeContainer: Color,
+    activeContent: Color,
+) {
+    val on = model.isHapticsOn ?: return
+    StyleToggle(
+        checked = on,
+        onToggle = actions.onHaptics,
+        painter = painterResource(R.drawable.rounded_vibration_24),
+        description = stringResource(R.string.extras_haptics_title),
+        colors = ToggleColors(container, content, activeContainer, activeContent),
+        modifier = Modifier.size(44.dp),
+    )
+}
 
 @Composable
 internal fun QueueButton(actions: StyledPlayerActions, container: Color, content: Color, size: Dp = 44.dp) = StyleIconButton(

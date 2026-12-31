@@ -24,11 +24,14 @@ data class PlaybackExtras(
     val pitch: Float = 1f,
     val sponsorBlock: Boolean = false,
     val musicHaptics: Boolean = false,
+    /** How strong they are, up to 1. */
+    val hapticStrength: Float = 1f,
 ) {
     companion object {
         const val DEFAULT_CACHE_MB = 512
         val SPEED_RANGE = 0.5f..2f
         val PITCH_RANGE = 0.5f..2f
+        val HAPTIC_RANGE = 0.3f..1f
     }
 }
 
@@ -49,6 +52,7 @@ class PlaybackExtrasPreferences @Inject constructor(
             prefs[PITCH] = next.pitch.coerceIn(PlaybackExtras.PITCH_RANGE)
             prefs[SPONSOR_BLOCK] = next.sponsorBlock
             prefs[HAPTICS] = next.musicHaptics
+            prefs[HAPTIC_STRENGTH] = next.hapticStrength.coerceIn(PlaybackExtras.HAPTIC_RANGE)
         }
     }
 
@@ -61,6 +65,7 @@ class PlaybackExtrasPreferences @Inject constructor(
         pitch = prefs[PITCH] ?: 1f,
         sponsorBlock = prefs[SPONSOR_BLOCK] ?: false,
         musicHaptics = prefs[HAPTICS] ?: false,
+        hapticStrength = prefs[HAPTIC_STRENGTH] ?: 1f,
     )
 
     private companion object {
@@ -72,5 +77,6 @@ class PlaybackExtrasPreferences @Inject constructor(
         val PITCH = floatPreferencesKey("extras_pitch")
         val SPONSOR_BLOCK = booleanPreferencesKey("extras_sponsor_block")
         val HAPTICS = booleanPreferencesKey("extras_music_haptics")
+        val HAPTIC_STRENGTH = floatPreferencesKey("extras_haptic_strength")
     }
 }
