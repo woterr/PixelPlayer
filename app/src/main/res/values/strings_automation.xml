@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="automation_title">Automation</string>
+    <string name="automation_subtitle">Car and earbuds, music alarm, Wi-Fi downloads</string>
+    <string name="automation_devices">Bluetooth devices</string>
+    <string name="automation_devices_allow">Show paired devices</string>
+    <string name="automation_devices_none">No paired devices</string>
+    <string name="automation_devices_text">Start music and change the sound when a car, speaker or earbuds connect</string>
+    <string name="automation_when_connected">When it connects</string>
+    <string name="automation_do_nothing">Do nothing</string>
+    <string name="automation_plays">Plays %1$s</string>
+    <string name="automation_resume">Last queue</string>
+    <string name="automation_liked">Liked songs</string>
+    <string name="automation_playlist_gone">Deleted playlist</string>
+    <string name="automation_sound">Sound</string>
+    <string name="automation_usual_sound">Usual sound</string>
+    <string name="automation_save">Save</string>
+    <string name="automation_alarms">Music alarm</string>
+    <string name="automation_alarm_add">Add an alarm</string>
+    <string name="automation_alarm_text">If the music cannot play, the normal alarm sound rings</string>
+    <string name="automation_alarm_days">Repeat on</string>
+    <string name="automation_alarm_music">Wake up to</string>
+    <string name="automation_alarm_volume">Volume</string>
+    <string name="automation_once">Once</string>
+    <string name="automation_every_day">Every day</string>
+    <string name="automation_downloads">Download on Wi-Fi</string>
+    <string name="automation_download_liked">Liked songs</string>
+    <string name="automation_download_text">New YouTube songs are saved to the phone when Wi-Fi is available</string>
+    <string name="automation_download_playlist">Keep this playlist downloaded</string>
+    <string name="alarm_title">Music alarm</string>
+    <string name="alarm_stop">Stop</string>
+    <string name="alarm_snooze">Snooze 9 min</string>
+</resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dock_title">PixelPlayer</string>
+    <string name="dock_setting_title">Dock mode</string>
+    <string name="dock_setting_text">Album art and karaoke lyrics as the screensaver while charging. Choose PixelPlayer in the screensaver settings.</string>
+    <string name="dock_previous">Previous song</string>
+    <string name="dock_pause">Pause</string>
+    <string name="dock_next">Next song</string>
+    <string name="recap_action">Monthly recap</string>
+    <string name="recap_heading">My %1$s</string>
+    <string name="recap_minutes">%1$s minutes of music</string>
+    <string name="recap_songs">Top songs</string>
+    <string name="recap_artists">Top artists</string>
+    <string name="recap_empty">No music in this month yet</string>
+    <string name="recap_share">Share</string>
+    <string name="recap_earlier">Earlier month</string>
+    <string name="recap_later">Later month</string>
+    <string name="recognize_action">What\'s this song?</string>
+    <string name="recognize_missing">Install the Google app or Shazam to recognize songs</string>
+</resources>

@@ -235,7 +235,11 @@ class DualPlayerEngine @Inject constructor(
     private val telegramCacheManager: com.theveloper.pixelplay.data.telegram.TelegramCacheManager,
     private val connectivityStateHolder: com.theveloper.pixelplay.presentation.viewmodel.ConnectivityStateHolder,
     private val streamCache: StreamCache,
+    private val downloadedSongs: com.theveloper.pixelplay.data.download.DownloadedSongs,
 ) {
+    /** Songs that began from their downloaded file; a song never changes files halfway. */
+    private val playedFromFile = java.util.concurrent.ConcurrentHashMap<String, Uri>()
+
     private companion object {
         private const val LOSSLESS_RENDITION = "lossless"
         private const val AUDIO_OFFLOAD_STALL_FALLBACK_MS = 4_000L
@@ -1221,6 +1225,11 @@ class DualPlayerEngine @Inject constructor(
     fun resolveYouTubeDataSpec(dataSpec: DataSpec): DataSpec? {
         val uriText = dataSpec.uri.toString()
         val videoId = YtSongUri.videoId(uriText).ifBlank { return null }
+        if (dataSpec.position == 0L) {
+            val file = YtSongUri.track(uriText)?.let { downloadedSongs.find(it.title, it.artist) }
+            if (file != null) playedFromFile[videoId] = file else playedFromFile.remove(videoId)
+        }
+        playedFromFile[videoId]?.let { return dataSpec.buildUpon().setUri(it).build() }
         val stored = streamCache.completeKey(videoId)?.let { key ->
             // Complete entries are never read from the network, so the address is not used.
             dataSpec.buildUpon().setUri("https://stored.invalid/$videoId".toUri()).setKey(key).build()

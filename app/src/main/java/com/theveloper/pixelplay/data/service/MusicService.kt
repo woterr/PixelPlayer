@@ -170,6 +170,8 @@ class MusicService : MediaLibraryService() {
     @Inject
     lateinit var playbackExtras: com.theveloper.pixelplay.data.playback.PlaybackExtrasController
     @Inject
+    lateinit var automation: com.theveloper.pixelplay.data.automation.AutomationPlayer
+    @Inject
     lateinit var youTubeRepository: com.theveloper.pixelplay.data.youtube.YouTubeRepository
     @Inject
     @AppScope
@@ -511,6 +513,8 @@ class MusicService : MediaLibraryService() {
             if (sessionId != 0) {
                 equalizerManager.attachToAudioSessionIfNeeded(sessionId)
             }
+
+            automation.watchDevices(serviceScope)
 
             // Re-attach equalizer whenever the active audio session changes (e.g. crossfade)
             engine.activeAudioSessionId.collect { newSessionId ->
@@ -1130,7 +1134,9 @@ class MusicService : MediaLibraryService() {
         val forcedForegroundStart =
             intent?.getBooleanExtra(EXTRA_FORCE_FOREGROUND_ON_START, false) == true
         val isMediaButtonIntent = intent?.action == Intent.ACTION_MEDIA_BUTTON
+        val isAutomation = automation.handles(intent?.action)
         val needsTemporaryForeground = forcedForegroundStart ||
+            isAutomation ||
             pendingMediaButtonForegroundStart ||
             (isMediaButtonIntent &&
                 !startedTemporaryForegroundInOnCreate &&
@@ -1228,6 +1234,19 @@ class MusicService : MediaLibraryService() {
             }
         }
         val startCommandResult = super.onStartCommand(intent, flags, startId)
+        if (isAutomation && intent != null) {
+            serviceScope.launch {
+                automation.handle(intent, serviceScope) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
+                if (!automation.isRinging && mediaSession?.player?.hasForegroundPlaybackIntent() != true) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelfResult(startId)
+                }
+            }
+            return startCommandResult
+        }
         if (needsTemporaryForeground || startedTemporaryForegroundInOnCreate) {
             if (mediaSession?.player?.hasForegroundPlaybackIntent() != true) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -1548,6 +1567,7 @@ class MusicService : MediaLibraryService() {
 
     override fun onDestroy() {
         PlaybackActivityTracker.setPlaybackActive(false)
+        automation.release()
         playbackExtras.release()
         listeningStatsTracker.finalizeCurrentSession(forceSynchronousPersistence = true)
         reportNavidromePlayback("stopped")

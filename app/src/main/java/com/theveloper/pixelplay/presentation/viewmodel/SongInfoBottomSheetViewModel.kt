@@ -121,14 +121,7 @@ class SongInfoBottomSheetViewModel @Inject constructor(
      */
     fun requestDownload(song: Song) {
         if (!song.isYouTube) return
-        trackDownloadManager.downloadTrack(
-            title = song.title,
-            artist = song.artist,
-            album = song.album.takeIf { it.isNotBlank() && it != "YouTube Music" },
-            artworkUrl = song.albumArtUriString,
-            videoId = song.youTubeId,
-            durationMs = song.duration,
-        )
+        trackDownloadManager.download(song)
     }
 
     fun cancelDownload(song: Song) {

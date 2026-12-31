@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
@@ -220,7 +221,7 @@ fun SettingsScreen(
                         it != SettingsCategory.DEVICE_CAPABILITIES
                     }
 
-                    val totalItems = mainCategories.size + 3 // Device + Accounts + About
+                    val totalItems = mainCategories.size + 4 // Automation + Device + Accounts + About
                     fun shapeFor(index: Int) =
                         when {
                             totalItems == 1 -> RoundedCornerShape(24.dp)
@@ -251,6 +252,17 @@ fun SettingsScreen(
                         }
                         itemIndex++
                     }
+
+                    ExpressiveNavigationItem(
+                        title = stringResource(R.string.automation_title),
+                        subtitle = stringResource(R.string.automation_subtitle),
+                        icon = Icons.Rounded.Alarm,
+                        colors = getAccountsColors(isDark),
+                        onClick = { navController.navigateSafely(Screen.Automation.route) },
+                        shape = shapeFor(itemIndex)
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    itemIndex++
 
                     ExpressiveCategoryItem(
                         category = SettingsCategory.DEVICE_CAPABILITIES,

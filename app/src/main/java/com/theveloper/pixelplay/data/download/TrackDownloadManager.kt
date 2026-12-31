@@ -369,6 +369,20 @@ class TrackDownloadManager @Inject constructor(
         }
     }
 
+    fun download(song: com.theveloper.pixelplay.data.model.Song) = downloadTrack(
+        title = song.title,
+        artist = song.artist,
+        album = song.album.takeIf { it.isNotBlank() && it != "YouTube Music" },
+        artworkUrl = song.albumArtUriString,
+        videoId = song.youTubeId,
+        durationMs = song.duration,
+    )
+
+    /** Returns when the download has finished, failed or been cancelled. */
+    suspend fun awaitEnd(title: String, artist: String) {
+        activeJobs[makeDownloadKey(title, artist)]?.join()
+    }
+
     private suspend fun runDownloadJob(
         key: String,
         title: String,
