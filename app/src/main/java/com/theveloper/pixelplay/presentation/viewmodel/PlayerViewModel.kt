@@ -1525,7 +1525,8 @@ class PlayerViewModel @Inject constructor(
 
     // Daily mix state is now managed by DailyMixStateHolder
     val dailyMixSongs: StateFlow<ImmutableList<Song>> = dailyMixStateHolder.dailyMixSongs
-    val yourMixSongs: StateFlow<ImmutableList<Song>> = dailyMixStateHolder.yourMixSongs
+    val todaysMix = dailyMixStateHolder.mix
+    val isMixRefreshing = dailyMixStateHolder.isRefreshing
 
     fun removeFromDailyMix(songId: String) {
         dailyMixStateHolder.removeFromDailyMix(songId)
@@ -1546,13 +1547,6 @@ class PlayerViewModel @Inject constructor(
     }
 
 
-
-    private fun updateDailyMix() {
-        // Delegate to DailyMixStateHolder
-        dailyMixStateHolder.updateDailyMix(
-            favoriteSongIdsFlow = favoriteSongIds
-        )
-    }
 
     fun shuffleAllSongs(queueName: String = "All Songs (Shuffled)") =
         queueStateHolder.shuffleAll(queueName, shufflePlaybackCallbacks())
@@ -1586,10 +1580,7 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun forceUpdateDailyMix() {
-        // Delegate to DailyMixStateHolder
-        dailyMixStateHolder.forceUpdate(
-            favoriteSongIdsFlow = favoriteSongIds
-        )
+        dailyMixStateHolder.forceUpdate()
     }
 
     private var castSongUiSyncJob: Job? = null
@@ -2104,10 +2095,7 @@ class PlayerViewModel @Inject constructor(
 
 
     private fun checkAndUpdateDailyMixIfNeeded() {
-        // Delegate to DailyMixStateHolder
-        dailyMixStateHolder.checkAndUpdateIfNeeded(
-            favoriteSongIdsFlow = favoriteSongIds
-        )
+        dailyMixStateHolder.checkAndUpdateIfNeeded()
     }
 
     private fun preloadThemesAndInitialData() {
@@ -2139,7 +2127,7 @@ class PlayerViewModel @Inject constructor(
         try {
             Log.d("PlayerViewModel", "resetAndLoadInitialData called by $caller")
             loadInitialLibraryDataParallel()
-            updateDailyMix()
+            dailyMixStateHolder.checkAndUpdateIfNeeded(libraryChanged = true)
         } finally {
             Trace.endSection()
         }

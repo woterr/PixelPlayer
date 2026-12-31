@@ -99,16 +99,11 @@
     <string name="home_option_dj_mashup">Espace DJ</string>
 
     <!-- Your Mix -->
-    <string name="home_your_mix_title">Votre\nMix</string>
     <string name="home_empty_placeholder_title">Aucune donnée à afficher pour le moment</string>
     <string name="home_empty_placeholder_subtitle">Votre mix apparaîtra ici lorsque PixelPlayer trouvera des chansons ou synchronisera une source.</string>
     <string name="home_empty_placeholder_refresh">Actualiser</string>
 
     <!-- DailyMixSection -->
-    <string name="home_daily_mix_title">DAILY MIX</string>
-    <string name="home_daily_mix_subtitle">Basé sur l\'historique</string>
-    <string name="home_daily_mix_action_see_all">Voir tout le Daily Mix</string>
-    <string name="home_daily_mix_queue_name">Daily Mix</string>
 
     <!-- DailyMixScreen -->
     <string name="daily_mix_title">Daily Mix</string>

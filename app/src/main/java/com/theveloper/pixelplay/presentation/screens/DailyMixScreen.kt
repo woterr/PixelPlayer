@@ -36,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LargeExtendedFloatingActionButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,7 +67,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Shape
+import com.theveloper.pixelplay.ui.theme.AbsoluteSmoothCornerShape
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.media3.common.util.UnstableApi
@@ -76,10 +80,11 @@ import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.presentation.components.AiPlaylistSheet
 import com.theveloper.pixelplay.presentation.components.DailyMixMenu
 import com.theveloper.pixelplay.presentation.components.MiniPlayerHeight
+import com.theveloper.pixelplay.presentation.components.mixDescription
+import com.theveloper.pixelplay.presentation.components.pickReason
 import com.theveloper.pixelplay.presentation.components.PlaylistBottomSheet
 import com.theveloper.pixelplay.presentation.components.SmartImage
 import com.theveloper.pixelplay.presentation.components.SongInfoBottomSheet
-import com.theveloper.pixelplay.presentation.components.threeShapeSwitch
 import com.theveloper.pixelplay.presentation.components.resolveNavBarOccupiedHeight
 import com.theveloper.pixelplay.presentation.navigation.Screen
 import com.theveloper.pixelplay.presentation.viewmodel.MainViewModel
@@ -109,6 +114,9 @@ fun DailyMixScreen(
     val playItLabel = stringResource(R.string.daily_mix_action_play_it)
     val shuffleLabel = stringResource(R.string.common_shuffle)
     val dailyMixSongs: ImmutableList<Song> by playerViewModel.dailyMixSongs.collectAsStateWithLifecycle()
+    val mix by playerViewModel.todaysMix.collectAsStateWithLifecycle()
+    val isRefreshing by playerViewModel.isMixRefreshing.collectAsStateWithLifecycle()
+    var showSaveSheet by remember { mutableStateOf(false) }
     val currentSongId by remember { playerViewModel.stablePlayerState.map { it.currentSong?.id }.distinctUntilChanged() }.collectAsStateWithLifecycle(initialValue = null)
     val isPlaying by remember { playerViewModel.stablePlayerState.map { it.isPlaying }.distinctUntilChanged() }.collectAsStateWithLifecycle(initialValue = false)
     val isShuffleEnabled by remember { playerViewModel.stablePlayerState.map { it.isShuffleEnabled }.distinctUntilChanged() }.collectAsStateWithLifecycle(initialValue = false)
@@ -154,6 +162,17 @@ fun DailyMixScreen(
             status = aiStatus,
             error = aiError,
             onRetry = { playerViewModel.retryLastPlaylistGeneration() }
+        )
+    }
+
+    if (showSaveSheet) {
+        val playlistUiState by playlistViewModel.uiState.collectAsStateWithLifecycle()
+        PlaylistBottomSheet(
+            playlistUiState = playlistUiState,
+            songs = dailyMixSongs,
+            onDismiss = { showSaveSheet = false },
+            bottomBarHeight = bottomBarHeightDp,
+            playerViewModel = playerViewModel,
         )
     }
 
@@ -349,7 +368,31 @@ fun DailyMixScreen(
                     }
                 }
 
+                item(key = "mix_about") {
+                    Column(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
+                        mix?.let {
+                            Text(mixDescription(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { showSaveSheet = true }) { Text(stringResource(R.string.todays_mix_save)) }
+                            OutlinedButton(onClick = playerViewModel::forceUpdateDailyMix, enabled = !isRefreshing) {
+                                Text(stringResource(if (isRefreshing) R.string.daily_mix_updating else R.string.todays_mix_another))
+                            }
+                        }
+                    }
+                }
+
                 items(dailyMixSongs, key = { it.id }) { song ->
+                    mix?.picks?.firstOrNull { it.song.id == song.id }?.let { pickReason(it) }?.let { reason ->
+                        Text(
+                            reason,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 6.dp, bottom = 4.dp),
+                        )
+                    }
                     EnhancedSongListItem(
                         modifier = Modifier
                             .padding(horizontal = 16.dp),
@@ -560,12 +603,11 @@ private fun ExpressiveDailyMixHeader(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     modifier = Modifier.padding(start = 3.dp),
-                    text = pluralStringResource(
-                        R.plurals.daily_mix_songs_dot_duration,
-                        songs.size,
-                        songs.size,
-                        formatDuration(totalDuration)
-                    ),
+                    text = if (songs.all { it.duration > 0 }) {
+                        pluralStringResource(R.plurals.daily_mix_songs_dot_duration, songs.size, songs.size, formatDuration(totalDuration))
+                    } else {
+                        pluralStringResource(R.plurals.todays_mix_songs, songs.size, songs.size)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
                 )
@@ -614,5 +656,27 @@ private fun rememberDailyMixTitleStyle(): TextStyle {
             //lineHeight = 62.sp,
 //            letterSpacing = (-0.4).sp
         )
+    }
+}
+
+@Composable
+private fun threeShapeSwitch(index: Int, thirdShapeCornerRadius: Dp = 16.dp): Shape { // Ensure the function returns a Shape
+    return when (index) { // Return the result of the when expression
+        0 -> RoundedStarShape(
+            sides = 6,
+            rotation = 10f
+        )
+        1 -> CircleShape
+        2 -> AbsoluteSmoothCornerShape(
+            cornerRadiusBL = thirdShapeCornerRadius,
+            cornerRadiusTR = thirdShapeCornerRadius,
+            smoothnessAsPercentBL = 60,
+            smoothnessAsPercentTR = 60,
+            cornerRadiusTL = thirdShapeCornerRadius,
+            cornerRadiusBR = thirdShapeCornerRadius,
+            smoothnessAsPercentTL = 60,
+            smoothnessAsPercentBR = 60
+        )
+        else -> CircleShape // It's good practice to have a default case
     }
 }

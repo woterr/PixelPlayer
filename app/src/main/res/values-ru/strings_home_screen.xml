@@ -99,16 +99,11 @@
     <string name="home_option_dj_mashup">DJ Mashup</string>
 
     <!-- Your Mix -->
-    <string name="home_your_mix_title">Ваш\nмикс</string>
     <string name="home_empty_placeholder_title">Пока нет данных для отображения</string>
     <string name="home_empty_placeholder_subtitle">Ваш микс появится здесь, когда PixelPlayer найдёт песни или синхронизирует источник.</string>
     <string name="home_empty_placeholder_refresh">Обновить</string>
 
     <!-- DailyMixSection -->
-    <string name="home_daily_mix_title">DAILY MIX</string>
-    <string name="home_daily_mix_subtitle">На основе истории</string>
-    <string name="home_daily_mix_action_see_all">Посмотреть весь Daily Mix</string>
-    <string name="home_daily_mix_queue_name">Daily Mix</string>
 
     <!-- DailyMixScreen -->
     <string name="daily_mix_title">Daily Mix</string>

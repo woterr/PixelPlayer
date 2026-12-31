@@ -99,16 +99,11 @@
     <string name="home_option_dj_mashup">DJ Karışımı</string>
 
     <!-- Your Mix -->
-    <string name="home_your_mix_title">Sizin\nMix</string>
     <string name="home_empty_placeholder_title">Henüz gösterilecek veri yok</string>
     <string name="home_empty_placeholder_subtitle">PixelPlayer şarkıları bulduğunda veya bir kaynağı senkronize ettiğinde miksiniz burada görünecektir.</string>
     <string name="home_empty_placeholder_refresh">Yenile</string>
 
     <!-- DailyMixSection -->
-    <string name="home_daily_mix_title">GÜNLÜK MİX</string>
-    <string name="home_daily_mix_subtitle">Geçmişe Dayalı</string>
-    <string name="home_daily_mix_action_see_all">Tüm Günlük Mix\'i Gör</string>
-    <string name="home_daily_mix_queue_name">Günlük Mix</string>
 
     <!-- DailyMixScreen -->
     <string name="daily_mix_title">Günlük Mix</string>

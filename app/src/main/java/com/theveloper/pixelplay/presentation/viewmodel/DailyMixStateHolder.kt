@@ -1,234 +1,101 @@
 package com.theveloper.pixelplay.presentation.viewmodel
 
 import com.theveloper.pixelplay.data.DailyMixManager
+import com.theveloper.pixelplay.data.mix.DailyMixRepository
+import com.theveloper.pixelplay.data.mix.TodaysMix
 import com.theveloper.pixelplay.data.model.Song
-import com.theveloper.pixelplay.data.preferences.UserPreferencesRepository
-import com.theveloper.pixelplay.data.repository.MusicRepository
 import com.theveloper.pixelplay.data.youtube.YouTubeRepository
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.withContext
-import java.util.Calendar
-import javax.inject.Inject
-import javax.inject.Singleton
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
-/**
- * Manages Daily Mix and Your Mix state.
- * Extracted from PlayerViewModel to improve modularity.
- *
- * Responsibilities:
- * - Generate and update daily/your mixes
- * - Persist and restore mix state
- * - Check if mix needs updating based on day change
- */
+/** Today's mix for the screens. What is in it is decided by [DailyMixRepository]. */
 @Singleton
 class DailyMixStateHolder @Inject constructor(
     private val dailyMixManager: DailyMixManager,
-    private val userPreferencesRepository: UserPreferencesRepository,
-    private val musicRepository: MusicRepository,
+    private val repository: DailyMixRepository,
     private val youTubeRepository: YouTubeRepository,
 ) {
     private var scope: CoroutineScope? = null
-    private var updateJob: Job? = null
-    private var youTubeHomeMixJob: Job? = null
 
-    // Local ("on-device") Your Mix and the YouTube Music feed that replaces it
-    // while an account is connected. Keeping both lets us fall back instantly
-    // when the user signs out or disables the feature.
-    private var localYourMix: List<Song> = emptyList()
-    private var youTubeYourMix: List<Song> = emptyList()
+    private val _mix = MutableStateFlow<TodaysMix?>(null)
+    val mix: StateFlow<TodaysMix?> = _mix.asStateFlow()
 
-    private val _dailyMixSongs = MutableStateFlow<ImmutableList<Song>>(persistentListOf())
-    val dailyMixSongs: StateFlow<ImmutableList<Song>> = _dailyMixSongs.asStateFlow()
+    private val _songs = MutableStateFlow<ImmutableList<Song>>(persistentListOf())
+    val dailyMixSongs: StateFlow<ImmutableList<Song>> = _songs.asStateFlow()
 
-    private val _yourMixSongs = MutableStateFlow<ImmutableList<Song>>(persistentListOf())
-    val yourMixSongs: StateFlow<ImmutableList<Song>> = _yourMixSongs.asStateFlow()
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
-    /**
-     * Initialize with coroutine scope from ViewModel.
-     */
     fun initialize(coroutineScope: CoroutineScope) {
         scope = coroutineScope
-        observeYouTubeHomeMix(coroutineScope)
-    }
-
-    private fun publishYourMix() {
-        val mix = if (youTubeYourMix.isNotEmpty()) youTubeYourMix else localYourMix
-        _yourMixSongs.value = mix.toImmutableList()
-    }
-
-    private fun observeYouTubeHomeMix(coroutineScope: CoroutineScope) {
-        youTubeHomeMixJob?.cancel()
-        youTubeHomeMixJob = coroutineScope.launch {
-            combine(
-                youTubeRepository.connection,
-                youTubeRepository.homeMixEnabled,
-            ) { connection, enabled -> connection.isConnected && enabled }
+        coroutineScope.launch {
+            combine(youTubeRepository.connection, youTubeRepository.homeMixEnabled) { connection, on -> connection.isConnected && on }
                 .distinctUntilChanged()
-                .collectLatest { active ->
-                    if (!active) {
-                        youTubeYourMix = emptyList()
-                        publishYourMix()
-                        return@collectLatest
-                    }
-                    youTubeYourMix = try {
-                        youTubeRepository.homeMix(HOME_MIX_SIZE)
-                    } catch (cancellation: kotlinx.coroutines.CancellationException) {
-                        throw cancellation
-                    } catch (_: Exception) {
-                        emptyList()
-                    }
-                    publishYourMix()
-                }
+                .drop(1)
+                .collect { load(another = true) }
         }
     }
 
-    private companion object {
-        const val HOME_MIX_SIZE = 30
-    }
-
-    /**
-     * Remove a song from the daily mix.
-     */
-    fun removeFromDailyMix(songId: String) {
-        _dailyMixSongs.update { currentList ->
-            currentList.filterNot { it.id == songId }.toImmutableList()
-        }
-    }
-
-    /**
-     * Update the daily mix with new songs.
-     * Uses getListenableSongsOnce() to load songs on-demand instead of keeping a permanent subscription.
-     */
-    fun updateDailyMix(favoriteSongIdsFlow: kotlinx.coroutines.flow.Flow<Set<String>>) {
-        updateJob?.cancel()
-        updateJob = scope?.launch(Dispatchers.IO) {
-            val allSongs = musicRepository.getListenableSongsOnce()
-            if (allSongs.isNotEmpty()) {
-                val favoriteIds = favoriteSongIdsFlow.first()
-
-                // Generate daily mix
-                val mix = dailyMixManager.generateDailyMix(allSongs, favoriteIds)
-                _dailyMixSongs.value = mix.toImmutableList()
-                userPreferencesRepository.saveDailyMixSongIds(mix.map { it.id })
-
-                // Generate your mix
-                val yourMix = dailyMixManager.generateYourMix(allSongs, favoriteIds)
-                localYourMix = yourMix
-                publishYourMix()
-                userPreferencesRepository.saveYourMixSongIds(yourMix.map { it.id })
-            } else {
-                localYourMix = emptyList()
-                publishYourMix()
-            }
-        }
-    }
-
-    /**
-     * Load persisted daily mix from storage using direct DB queries by IDs
-     * instead of combining with the full allSongs flow.
-     */
+    /** Shows the saved mix at once, whatever day it is from. */
     fun loadPersistedDailyMix() {
-        // Load Daily Mix
         scope?.launch {
-            val dailyMixIds = userPreferencesRepository.dailyMixSongIdsFlow.first()
-            if (dailyMixIds.isNotEmpty() && _dailyMixSongs.value.isEmpty()) {
-                val songs = withContext(Dispatchers.IO) {
-                    musicRepository.getSongsByIds(dailyMixIds).first()
-                }
-                if (songs.isNotEmpty()) {
-                    // Maintain persisted order
-                    val songMap = songs.associateBy { it.id }
-                    val orderedSongs = dailyMixIds.mapNotNull { songMap[it] }
-                    _dailyMixSongs.value = orderedSongs.toImmutableList()
-                }
-            }
+            val saved = repository.current()
+            if (_mix.value == null) show(saved)
         }
+    }
 
-        // Load Your Mix
+    /** Makes the mix of a new day; does nothing while there is one for today. */
+    fun checkAndUpdateIfNeeded(libraryChanged: Boolean = false) {
+        scope?.launch { load(libraryChanged = libraryChanged) }
+    }
+
+    /** Another mix for today. */
+    fun forceUpdate() {
         scope?.launch {
-            val yourMixIds = userPreferencesRepository.yourMixSongIdsFlow.first()
-            if (yourMixIds.isNotEmpty() && localYourMix.isEmpty()) {
-                val songs = withContext(Dispatchers.IO) {
-                    musicRepository.getSongsByIds(yourMixIds).first()
-                }
-                if (songs.isNotEmpty()) {
-                    val songMap = songs.associateBy { it.id }
-                    val orderedSongs = yourMixIds.mapNotNull { songMap[it] }
-                    localYourMix = orderedSongs
-                    publishYourMix()
-                }
+            _isRefreshing.value = true
+            try {
+                load(another = true)
+            } finally {
+                _isRefreshing.value = false
             }
         }
     }
 
-    /**
-     * Force update the daily mix regardless of day.
-     */
-    fun forceUpdate(favoriteSongIdsFlow: kotlinx.coroutines.flow.Flow<Set<String>>) {
-        scope?.launch {
-            updateDailyMix(favoriteSongIdsFlow)
-            userPreferencesRepository.saveLastDailyMixUpdateTimestamp(System.currentTimeMillis())
-        }
+    private suspend fun load(another: Boolean = false, libraryChanged: Boolean = false) {
+        repository.today(another, libraryChanged, onDraft = { if (_mix.value == null) show(it) })?.let(::show)
     }
 
-    /**
-     * Check if daily mix needs updating (new day) and update if so.
-     */
-    fun checkAndUpdateIfNeeded(favoriteSongIdsFlow: kotlinx.coroutines.flow.Flow<Set<String>>) {
-        scope?.launch {
-            val lastUpdate = userPreferencesRepository.lastDailyMixUpdateFlow.first()
-            val today = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
-            val lastUpdateDay = Calendar.getInstance().apply {
-                timeInMillis = lastUpdate
-            }.get(Calendar.DAY_OF_YEAR)
-
-            if (today != lastUpdateDay) {
-                updateDailyMix(favoriteSongIdsFlow)
-                userPreferencesRepository.saveLastDailyMixUpdateTimestamp(System.currentTimeMillis())
-            }
-        }
+    private fun show(mix: TodaysMix?) {
+        _mix.value = mix
+        _songs.value = mix?.songs.orEmpty().toImmutableList()
     }
 
-    /**
-     * Set the daily mix songs directly (used for AI-generated mixes).
-     */
+    fun removeFromDailyMix(songId: String) {
+        _mix.value?.let { mix -> show(mix.copy(picks = mix.picks.filterNot { it.song.id == songId })) }
+        scope?.launch { repository.remove(songId) }
+    }
+
+    /** A mix made on request, by the AI. It stays for the rest of the day. */
     fun setDailyMixSongs(songs: List<Song>) {
-        _dailyMixSongs.value = songs.toImmutableList()
-        scope?.launch {
-            userPreferencesRepository.saveDailyMixSongIds(songs.map { it.id })
-        }
+        scope?.launch { show(repository.replace(songs)) }
     }
 
-    /**
-     * Get a candidate pool for AI playlist generation.
-     */
-    suspend fun getCandidatePool(
-        allSongs: List<Song>,
-        favoriteIds: Set<String>,
-        maxSize: Int = 100
-    ): List<Song> {
-        return dailyMixManager.generateDailyMix(allSongs, favoriteIds, maxSize)
-    }
+    /** Songs for the AI to choose from. */
+    suspend fun getCandidatePool(allSongs: List<Song>, favoriteIds: Set<String>, maxSize: Int = 100): List<Song> =
+        dailyMixManager.generateDailyMix(allSongs, favoriteIds, maxSize)
 
     fun onCleared() {
-        updateJob?.cancel()
-        youTubeHomeMixJob?.cancel()
         scope = null
     }
 }

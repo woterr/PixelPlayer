@@ -99,16 +99,11 @@
     <string name="home_option_dj_mashup">DJ Mashup</string>
 
     <!-- Your Mix -->
-    <string name="home_your_mix_title">Your\nMix</string>
     <string name="home_empty_placeholder_title">Belum ada data untuk ditampilkan</string>
     <string name="home_empty_placeholder_subtitle">Mix Anda akan muncul di sini saat PixelPlayer menemukan lagu atau menyinkronkan sumber.</string>
     <string name="home_empty_placeholder_refresh">Refresh</string>
 
     <!-- DailyMixSection -->
-    <string name="home_daily_mix_title">DAILY MIX</string>
-    <string name="home_daily_mix_subtitle">Berdasarkan Riwayat</string>
-    <string name="home_daily_mix_action_see_all">Lihat semua Daily Mix</string>
-    <string name="home_daily_mix_queue_name">Daily Mix</string>
 
     <!-- DailyMixScreen -->
     <string name="daily_mix_title">Daily Mix</string>

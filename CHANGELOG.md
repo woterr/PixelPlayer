@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Spin (Koda port):** A spinning cover drum, opened from the dice button on Home, that picks what plays next.
 - **Song options in the player:** A ⋮ button for playlists, queue, download, album, artist, ringtone, delete and details.
 - **Faster YouTube songs:** Songs start in about a second instead of several, and the next two are looked up ahead so skipping is quick.
+- **Today's Mix:** One new mix of 30 songs a day in place of Your Mix and Daily Mix: about half are songs you play often, some you have not heard in a while, and the rest are new ones similar to them. It says what it is built around and why a song is in it, stays the same until 4 in the morning, and can be saved as a playlist or swapped for another.
 - **Copy link:** The share sheet copies the song's YouTube Music link. Local files are matched by title, artist and length.
 - **Artist pages:** Photo, story, monthly listeners, top songs, albums, singles, videos and similar artists from YouTube Music, above what is in the library.
 - **YouTube links:** Settings → YouTube shows whether YouTube Music links open in PixelPlayer and leads to Android's switch for it.
@@ -50,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **InnerTube Client:** Extended with charts, history, song radio, playlist paging, home-mix summaries and anonymous fallback pools.
 
 ### Fixed
+- The mix on the home page was made anew at every start and hardly differed from day to day, and skipped songs were chosen more often.
 - YouTube songs that kept loading or never started: they were requested in a way YouTube slows down.
 - YouTube songs that showed up without their album or artist.
 - Opening an artist or album from the page of another one showed the old page, and links opened behind the player.

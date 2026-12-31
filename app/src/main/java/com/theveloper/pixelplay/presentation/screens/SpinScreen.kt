@@ -124,7 +124,6 @@ private val SpinEasing = CubicBezierEasing(0.12f, 0.72f, 0.18f, 1f)
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SpinScreen(playerViewModel: PlayerViewModel, onBack: () -> Unit, viewModel: SpinViewModel = hiltViewModel()) {
-    val curated by playerViewModel.yourMixSongs.collectAsStateWithLifecycle()
     val daily by playerViewModel.dailyMixSongs.collectAsStateWithLifecycle()
     val preview by playerViewModel.homeMixPreviewSongs.collectAsStateWithLifecycle()
     val discover by playerViewModel.discoverSongs.collectAsStateWithLifecycle()
@@ -137,7 +136,7 @@ fun SpinScreen(playerViewModel: PlayerViewModel, onBack: () -> Unit, viewModel: 
         if (source == SpinSource.FOR_YOU && discover.isEmpty()) playerViewModel.refreshDiscoverSongs()
     }
     val songs: List<Song>? = when (source) {
-        SpinSource.MIX -> curated.ifEmpty { daily.ifEmpty { preview } }
+        SpinSource.MIX -> daily.ifEmpty { preview }
         SpinSource.FOR_YOU -> discover.takeUnless { it.isEmpty() && discovering }
         SpinSource.LIKED -> liked
         SpinSource.RECENT -> recent

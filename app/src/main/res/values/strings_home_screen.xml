@@ -99,19 +99,38 @@
     <string name="home_option_dj_mashup">DJ Mashup</string>
 
     <!-- Your Mix -->
-    <string name="home_your_mix_title">Your\nMix</string>
+    <string name="todays_mix_title">Today\'s\nMix</string>
+    <string name="todays_mix_open">See all songs</string>
+    <string name="todays_mix_save">Save as playlist</string>
+    <string name="todays_mix_another">Another mix</string>
+    <string name="todays_mix_artists_1">Built around %1$s</string>
+    <string name="todays_mix_artists_2">Built around %1$s and %2$s</string>
+    <string name="todays_mix_artists_3">Built around %1$s, %2$s and %3$s</string>
+    <string name="todays_mix_from_history">From what you play</string>
+    <string name="todays_mix_from_library">From your library. It gets more personal as you listen</string>
+    <string name="todays_mix_from_account">From your YouTube Music account</string>
+    <string name="todays_mix_popular">Popular right now. Play a few songs to make this yours</string>
+    <string name="todays_mix_requested">Made the way you asked</string>
+    <plurals name="todays_mix_songs">
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
+    </plurals>
+    <plurals name="todays_mix_new">
+        <item quantity="one">%1$d new to you</item>
+        <item quantity="other">%1$d new to you</item>
+    </plurals>
+    <string name="todays_mix_new_song">New to you</string>
+    <string name="todays_mix_because">New • Because you play %1$s</string>
+    <string name="todays_mix_not_since">Not played since %1$s</string>
+    <string name="todays_mix_liked">One you liked</string>
     <string name="home_empty_placeholder_title">No data to show yet</string>
     <string name="home_empty_placeholder_subtitle">Your mix will appear here when PixelPlayer finds songs or syncs a source.</string>
     <string name="home_empty_placeholder_refresh">Refresh</string>
 
     <!-- DailyMixSection -->
-    <string name="home_daily_mix_title">DAILY MIX</string>
-    <string name="home_daily_mix_subtitle">Based on History</string>
-    <string name="home_daily_mix_action_see_all">Check all of Daily Mix</string>
-    <string name="home_daily_mix_queue_name">Daily Mix</string>
 
     <!-- DailyMixScreen -->
-    <string name="daily_mix_title">Daily Mix</string>
+    <string name="daily_mix_title">Today\'s Mix</string>
     <plurals name="daily_mix_songs_dot_duration">
         <item quantity="one">%1$d song • %2$s</item>
         <item quantity="other">%1$d songs • %2$s</item>
@@ -121,7 +140,7 @@
 
     <!-- DailyMixMenu -->
     <string name="daily_mix_how_title">How your Daily Mix is built</string>
-    <string name="daily_mix_how_body">Your Daily Mix is built from your favorite and most-played songs. We also add tracks from artists and genres you like so you can discover new music.</string>
+    <string name="daily_mix_how_body">Half of Today\'s Mix is songs you play often, some are ones you have not heard in a while, and the rest are new songs similar to them. It stays the same until 4 in the morning.</string>
     <string name="daily_mix_prompt_label">Tell the AI what you want to listen to today</string>
     <string name="daily_mix_cost_hint">We use a small sample to keep costs low</string>
     <string name="daily_mix_updating">Updating…</string>

@@ -1301,7 +1301,7 @@ class InnerTubeClient @Inject constructor(
             ?: renderer.obj("shortBylineText")?.array("runs")
                 ?.firstOrNull()?.asObject()?.string("text")
             ?: "Unknown artist"
-        val duration = renderer.obj("lengthText")?.string("simpleText")?.let(::parseDuration)
+        val duration = lengthOf(renderer)
             ?: renderer.string("lengthSeconds")?.toIntOrNull()
         return YouTubeTrack(
             videoId, title, artist, credits.album, extractArtwork(renderer), duration, credits.artists, credits.albumBrowseId,
@@ -1318,7 +1318,7 @@ class InnerTubeClient @Inject constructor(
         val artist = renderer.obj("ownerText")?.array("runs")?.firstOrNull()?.asObject()?.string("text")
             ?: renderer.obj("shortBylineText")?.array("runs")?.firstOrNull()?.asObject()?.string("text")
             ?: "Unknown artist"
-        val duration = renderer.obj("lengthText")?.string("simpleText")?.let(::parseDuration)
+        val duration = lengthOf(renderer)
             ?: renderer.string("lengthSeconds")?.toIntOrNull()
         return YouTubeTrack(videoId, title, artist, null, extractArtwork(renderer), duration)
     }
@@ -1346,6 +1346,12 @@ class InnerTubeClient @Inject constructor(
             ?: renderer.obj("thumbnailRenderer")?.obj("musicThumbnailRenderer")
                 ?.obj("thumbnail")?.array("thumbnails")
         return thumbnails?.lastOrNull()?.asObject()?.string("url")?.highResolutionArtwork()
+    }
+
+    private fun lengthOf(renderer: JsonObject): Int? {
+        val length = renderer.obj("lengthText") ?: return null
+        val text = length.string("simpleText") ?: length.array("runs")?.joinToString("") { it.asObject()?.string("text").orEmpty() }
+        return text?.let(::parseDuration)
     }
 
     private fun parseDuration(raw: String): Int? {

@@ -99,16 +99,11 @@
     <string name="home_option_dj_mashup">DJ Mashup</string>
 
     <!-- Your Mix -->
-    <string name="home_your_mix_title">Din\nMix</string>
     <string name="home_empty_placeholder_title">Ingen data å vise ennå</string>
     <string name="home_empty_placeholder_subtitle">Miksen din vises her når PixelPlayer finner sanger eller synkroniserer en kilde.</string>
     <string name="home_empty_placeholder_refresh">Oppdater</string>
 
     <!-- DailyMixSection -->
-    <string name="home_daily_mix_title">DAILY MIX</string>
-    <string name="home_daily_mix_subtitle">Basert på historikk</string>
-    <string name="home_daily_mix_action_see_all">Se hele Daily Mix</string>
-    <string name="home_daily_mix_queue_name">Daily Mix</string>
 
     <!-- DailyMixScreen -->
     <string name="daily_mix_title">Daily Mix</string>

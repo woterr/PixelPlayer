@@ -94,7 +94,7 @@ import com.theveloper.pixelplay.presentation.netease.dashboard.NeteaseDashboardV
 import com.theveloper.pixelplay.presentation.jellyfin.dashboard.JellyfinDashboardViewModel
 import com.theveloper.pixelplay.presentation.navidrome.dashboard.NavidromeDashboardViewModel
 import com.theveloper.pixelplay.presentation.qqmusic.dashboard.QqMusicDashboardViewModel
-import com.theveloper.pixelplay.presentation.components.DailyMixSection
+import com.theveloper.pixelplay.presentation.components.TodaysMixHeader
 import com.theveloper.pixelplay.presentation.components.DiscoverSection
 import com.theveloper.pixelplay.presentation.components.DiscoverSectionMinSongsToShow
 import com.theveloper.pixelplay.presentation.components.HomeGradientTopBar
@@ -151,23 +151,18 @@ fun HomeScreen(
     val statsViewModel: StatsViewModel = hiltViewModel()
     val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
     val dailyMixSongs by playerViewModel.dailyMixSongs.collectAsStateWithLifecycle()
-    val curatedYourMixSongs by playerViewModel.yourMixSongs.collectAsStateWithLifecycle()
+    val todaysMix by playerViewModel.todaysMix.collectAsStateWithLifecycle()
     val homeMixPreviewSongs by playerViewModel.homeMixPreviewSongs.collectAsStateWithLifecycle()
     val discoverSongs by playerViewModel.discoverSongs.collectAsStateWithLifecycle()
     val isDiscoverRefreshing by playerViewModel.isDiscoverRefreshing.collectAsStateWithLifecycle()
     val playbackHistory by playerViewModel.playbackHistory.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    val usesFallbackHomeMix = remember(curatedYourMixSongs, dailyMixSongs) {
-        curatedYourMixSongs.isEmpty() && dailyMixSongs.isEmpty()
-    }
-    val yourMixSongs = remember(curatedYourMixSongs, dailyMixSongs, homeMixPreviewSongs) {
-        when {
-            curatedYourMixSongs.isNotEmpty() -> curatedYourMixSongs
-            dailyMixSongs.isNotEmpty() -> dailyMixSongs
-            else -> homeMixPreviewSongs
-        }
-    }
+    val usesFallbackHomeMix = dailyMixSongs.isEmpty()
+    val yourMixSongs = dailyMixSongs.ifEmpty { homeMixPreviewSongs }
+    // The collage shows different albums, in the order of the mix.
+    val collageSongs = remember(yourMixSongs) { yourMixSongs.distinctBy { it.albumArtUriString ?: it.id }.toImmutableList() }
+    val mixQueueName = stringResource(R.string.daily_mix_title)
     var homePlaceholderRefreshGeneration by rememberSaveable { mutableIntStateOf(0) }
     var hasHomeLoadingMinimumElapsed by rememberSaveable(homePlaceholderRefreshGeneration) {
         mutableStateOf(false)
@@ -245,8 +240,6 @@ fun HomeScreen(
     ReportDrawnWhen {
         yourMixSongs.isNotEmpty() || hasHomeLoadingMinimumElapsed || isBenchmarkMode
     }
-
-    val yourMixSong: String = "Today's Mix for you"
 
     // 2) Observar sólo el currentSong (o null) para saber si mostrar padding
     val currentSong by remember(playerViewModel.stablePlayerState) {
@@ -394,21 +387,27 @@ fun HomeScreen(
                         key = "your_mix_header",
                         contentType = "your_mix_header"
                     ) {
-                        YourMixHeader(
-                            song = yourMixSong,
-                            isShuffleEnabled = isShuffleEnabled,
-                            onSpin = { navController.navigateSafely(Screen.Spin.route) },
-                            onPlayShuffled = {
+                        TodaysMixHeader(
+                            mix = todaysMix?.takeUnless { usesFallbackHomeMix },
+                            titleStyle = rememberYourMixTitleStyle(),
+                            onOpen = { navController.navigateSafely(Screen.DailyMixScreen.route) },
+                            onPlay = {
                                 if (usesFallbackHomeMix) {
-                                    playerViewModel.shuffleAllSongs(queueName = "Your Mix")
+                                    playerViewModel.showAndPlaySongFromLibrary(yourMixSongs.first(), queueName = mixQueueName)
                                 } else {
-                                    playerViewModel.playSongsShuffled(
-                                        songsToPlay = yourMixSongs,
-                                        queueName = "Your Mix",
-                                        startAtZero = true,
-                                    )
+                                    playerViewModel.playSongs(yourMixSongs, yourMixSongs.first(), mixQueueName)
+                                    // The mix has an order of its own.
+                                    if (isShuffleEnabled) playerViewModel.toggleShuffle()
                                 }
-                            }
+                            },
+                            onShuffle = {
+                                if (usesFallbackHomeMix) {
+                                    playerViewModel.shuffleAllSongs(queueName = mixQueueName)
+                                } else {
+                                    playerViewModel.playSongsShuffled(songsToPlay = yourMixSongs, queueName = mixQueueName, startAtZero = true)
+                                }
+                            },
+                            onSpin = { navController.navigateSafely(Screen.Spin.route) },
                         )
                     }
                 }
@@ -435,15 +434,15 @@ fun HomeScreen(
 
                         AlbumArtCollage(
                             modifier = Modifier.fillMaxWidth(),
-                            songs = yourMixSongs,
+                            songs = collageSongs,
                             padding = 14.dp,
                             height = 400.dp,
                             pattern = activePattern,
                             onSongClick = { song ->
                                 if (usesFallbackHomeMix) {
-                                    playerViewModel.showAndPlaySongFromLibrary(song, queueName = "Your Mix")
+                                    playerViewModel.showAndPlaySongFromLibrary(song, queueName = mixQueueName)
                                 } else {
-                                    playerViewModel.showAndPlaySong(song, yourMixSongs, "Your Mix")
+                                    playerViewModel.showAndPlaySong(song, yourMixSongs, mixQueueName)
                                 }
                             }
                         )
@@ -462,39 +461,6 @@ fun HomeScreen(
                             currentSongId = currentSong?.id,
                             isRefreshing = isDiscoverRefreshing,
                             onRefresh = { playerViewModel.refreshDiscoverSongs(forceRefresh = true) }
-                        )
-                    }
-                }
-
-                // Daily Mix
-                if (dailyMixSongs.isNotEmpty()) {
-                    item(
-                        key = "daily_mix_section",
-                        contentType = "daily_mix_section"
-                    ) {
-                        DailyMixSection(
-                            songs = dailyMixSongs,
-                            onClickOpen = {
-                                navController.navigateSafely(Screen.DailyMixScreen.route)
-                            },
-                            onNavigateToAlbum = { song ->
-                                navController.navigateSafelyReplacing(
-                                    route = Screen.AlbumDetail.createRoute(song),
-                                    patternToPop = Screen.AlbumDetail.route
-                                )
-                            },
-                            onNavigateToArtist = { song ->
-                                navController.navigateSafelyReplacing(
-                                    route = Screen.ArtistDetail.createRoute(song.artistId),
-                                    patternToPop = Screen.ArtistDetail.route
-                                )
-                            },
-                            onNavigateToGenre = { song ->
-                                song.genre?.let {
-                                    navController.navigateSafely(Screen.GenreDetail.createRoute(java.net.URLEncoder.encode(it, "UTF-8")))
-                                }
-                            },
-                            playerViewModel = playerViewModel
                         )
                     }
                 }
@@ -690,91 +656,6 @@ private fun YourMixEmptyPlaceholder(
         }
     }
 }
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun YourMixHeader(
-    song: String,
-    isShuffleEnabled: Boolean = false,
-    onSpin: () -> Unit = {},
-    onPlayShuffled: () -> Unit
-) {
-    val buttonCorners = 68.dp
-    val colors = MaterialTheme.colorScheme
-
-    val titleStyle = rememberYourMixTitleStyle()
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(256.dp)
-            .padding(16.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(top = 48.dp, start = 12.dp)
-        ) {
-            // Your Mix Title
-            Text(
-                text = stringResource(R.string.home_your_mix_title),
-                style = titleStyle,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier
-            )
-
-            // Artist/Song subtitle
-            Text(
-                text = song,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                modifier = Modifier.padding(start = 8.dp)
-            )
-        }
-        // Spin: let a drum of covers pick the song
-        FilledTonalIconButton(
-            onClick = onSpin,
-            shapes = IconButtonDefaults.shapes(),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                // Stacked over the shuffle button and centred on it, clear of the title.
-                .padding(end = 32.dp, bottom = 108.dp)
-                .size(56.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Casino,
-                contentDescription = stringResource(R.string.spin_open),
-                modifier = Modifier.size(28.dp)
-            )
-        }
-        // Play Button - color changes based on shuffle state
-        LargeExtendedFloatingActionButton(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 12.dp),
-            onClick = onPlayShuffled,
-            containerColor = if (isShuffleEnabled) colors.primary else colors.tertiaryContainer,
-            contentColor = if (isShuffleEnabled) colors.onPrimary else colors.onTertiaryContainer,
-            shape = AbsoluteSmoothCornerShape(
-                cornerRadiusTL = buttonCorners,
-                smoothnessAsPercentTR = 60,
-                cornerRadiusBR = buttonCorners,
-                smoothnessAsPercentTL = 60,
-                cornerRadiusBL = buttonCorners,
-                smoothnessAsPercentBR = 60,
-                cornerRadiusTR = buttonCorners,
-                smoothnessAsPercentBL = 60,
-            )
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.rounded_shuffle_24),
-                contentDescription = stringResource(R.string.common_shuffle_play),
-                modifier = Modifier.size(36.dp)
-            )
-        }
-    }
-}
-
 
 // SongListItem (modificado para aceptar parámetros individuales)
 @Composable
