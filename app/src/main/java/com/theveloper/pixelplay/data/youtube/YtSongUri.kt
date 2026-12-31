@@ -12,15 +12,28 @@ import java.net.URLEncoder
  * `ytmusic://<videoId>` keeps parsing everywhere (every consumer strips text
  * after `?`), and the metadata rides along as URL-encoded query parameters:
  * `ytmusic://<videoId>?tt=<title>&ta=<artist>&tal=<album>&td=<seconds>`
+ *
+ * `tab=<album page id>` and one `tar=<channel id>|<name>` per artist lead back to the
+ * YouTube pages; URIs saved by older versions lack them.
  */
 object YtSongUri {
     /** Video id exactly as `removePrefix("ytmusic://").substringBefore('?')`. */
-    fun encode(videoId: String, title: String, artist: String, album: String?, durationSeconds: Int?): String {
+    fun encode(
+        videoId: String,
+        title: String,
+        artist: String,
+        album: String?,
+        durationSeconds: Int?,
+        artists: List<YouTubeArtistCredit> = emptyList(),
+        albumBrowseId: String? = null,
+    ): String {
         val segments = buildList {
             if (title.isNotBlank()) add("tt=${encodeURIComponent(title)}")
             if (artist.isNotBlank()) add("ta=${encodeURIComponent(artist)}")
             if (!album.isNullOrBlank()) add("tal=${encodeURIComponent(album)}")
             if (durationSeconds != null && durationSeconds > 0) add("td=$durationSeconds")
+            if (!albumBrowseId.isNullOrBlank()) add("tab=${encodeURIComponent(albumBrowseId)}")
+            artists.forEach { add("tar=${encodeURIComponent("${it.browseId.orEmpty()}|${it.name}")}") }
         }
         return if (segments.isEmpty()) "ytmusic://$videoId" else "ytmusic://$videoId?${segments.joinToString("&")}"
     }
@@ -53,6 +66,26 @@ object YtSongUri {
             artist = artist.orEmpty(),
             album = album,
             durationSeconds = durationSeconds,
+        )
+    }
+
+    /** The track a queued or saved URI stands for, or null when it carries no metadata. */
+    fun track(contentUriString: String, artworkUrl: String? = null): YouTubeTrack? {
+        val known = qualifier(contentUriString) ?: return null
+        val pairs = contentUriString.substringAfter('?', "").split('&')
+        fun values(key: String) = pairs.filter { it.startsWith("$key=") }
+            .map { URLDecoder.decode(it.substringAfter('='), Charsets.UTF_8) }
+        return YouTubeTrack(
+            videoId = known.videoId,
+            title = known.title,
+            artist = known.artist,
+            album = known.album,
+            artworkUrl = artworkUrl,
+            durationSeconds = known.durationSeconds,
+            artists = values("tar").map {
+                YouTubeArtistCredit(name = it.substringAfter('|'), browseId = it.substringBefore('|').ifBlank { null })
+            },
+            albumBrowseId = values("tab").firstOrNull(),
         )
     }
 

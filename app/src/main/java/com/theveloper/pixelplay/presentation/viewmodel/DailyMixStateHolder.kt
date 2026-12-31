@@ -113,12 +113,12 @@ class DailyMixStateHolder @Inject constructor(
 
     /**
      * Update the daily mix with new songs.
-     * Uses getAllSongsOnce() to load songs on-demand instead of keeping a permanent subscription.
+     * Uses getListenableSongsOnce() to load songs on-demand instead of keeping a permanent subscription.
      */
     fun updateDailyMix(favoriteSongIdsFlow: kotlinx.coroutines.flow.Flow<Set<String>>) {
         updateJob?.cancel()
         updateJob = scope?.launch(Dispatchers.IO) {
-            val allSongs = musicRepository.getAllSongsOnce()
+            val allSongs = musicRepository.getListenableSongsOnce()
             if (allSongs.isNotEmpty()) {
                 val favoriteIds = favoriteSongIdsFlow.first()
 

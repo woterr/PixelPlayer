@@ -36,6 +36,7 @@ class YouTubeSearchParserTest {
         assertThat(songs.map { it.title }).containsExactly("Espresso")
         assertThat(songs.single().artist).isEqualTo("Sabrina Carpenter")
         assertThat(songs.single().durationSeconds).isEqualTo(176)
+        assertThat(songs.single().artists).containsExactly(YouTubeArtistCredit("Sabrina Carpenter", "UCsabrina"))
     }
 
     @Test

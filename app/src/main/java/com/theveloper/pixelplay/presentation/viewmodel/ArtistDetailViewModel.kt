@@ -12,14 +12,19 @@ import com.theveloper.pixelplay.data.model.Artist
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.repository.ArtistImageRepository
 import com.theveloper.pixelplay.data.repository.MusicRepository
+import com.theveloper.pixelplay.data.youtube.YouTubeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -55,6 +60,7 @@ class ArtistDetailViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val musicRepository: MusicRepository,
     private val artistImageRepository: ArtistImageRepository,
+    private val youTubeRepository: YouTubeRepository,
     val themeStateHolder: ThemeStateHolder,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
@@ -99,13 +105,12 @@ class ArtistDetailViewModel @Inject constructor(
             Log.d("ArtistDebug", "loadArtistData: id=$id")
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
-                val artistDetailsFlow = musicRepository.getArtistById(id)
-                val artistSongsFlow = musicRepository.getSongsForArtist(id)
+                val saved = combine(
+                    musicRepository.getArtistById(id),
+                    musicRepository.getSongsForArtist(id),
+                ) { artist, songs -> artist to songs }
 
-                combine(artistDetailsFlow, artistSongsFlow) { artist, songs ->
-                    Log.d("ArtistDebug", "loadArtistData: id=$id found=${artist != null} songs=${songs.size}")
-                    artist to songs
-                }
+                (if (YouTubeRepository.isYouTubeArtistId(id)) youTubeArtist(id, saved.first()) else saved)
                     .catch { e ->
                         _uiState.update {
                             it.copy(
@@ -171,6 +176,28 @@ class ArtistDetailViewModel @Inject constructor(
                     )
                 }
             }
+        }
+    }
+
+    /** What is saved shows at once; the artist's YouTube page then replaces it. */
+    private fun youTubeArtist(id: Long, saved: Pair<Artist?, List<Song>>): Flow<Pair<Artist?, List<Song>>> = flow {
+        val (artist, songs) = saved
+        val hasSaved = artist != null && songs.isNotEmpty()
+        if (hasSaved) emit(saved)
+        val page = try {
+            youTubeRepository.artistPage(id, artist?.name)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (hasSaved) return@flow
+            throw e
+        }
+        when {
+            page != null -> {
+                val listed = page.songs.mapTo(HashSet()) { it.id }
+                emit((artist ?: page.artist) to page.songs + songs.filterNot { it.id in listed })
+            }
+            !hasSaved -> emit(artist to songs)
         }
     }
 

@@ -1,5 +1,8 @@
 package com.theveloper.pixelplay.data.youtube
 
+import com.theveloper.pixelplay.data.database.YouTubeEntityRow
+import com.theveloper.pixelplay.data.model.Album
+import com.theveloper.pixelplay.data.model.Artist
 import com.theveloper.pixelplay.data.model.ArtistRef
 import com.theveloper.pixelplay.data.model.Song
 import javax.inject.Inject
@@ -13,9 +16,8 @@ import kotlinx.coroutines.withContext
 /**
  * Bridges the YouTube Music data layer to PixelPlayer's domain model.
  *
- * YouTube tracks are intentionally transient: they are mapped to [Song] on
- * demand and never written to the Room library, so no schema migration is
- * needed for remote catalogue content. The video id travels inside the
+ * YouTube tracks are mapped to [Song] on demand and only enter the Room library
+ * when they are liked or put in a playlist ([YouTubeLibraryMirror]). The video id travels inside the
  * `ytmusic://<videoId>` content URI, which keeps every existing PixelPlayer
  * surface (queue, history, media session, lyrics sheet) working unchanged.
  */
@@ -24,6 +26,7 @@ class YouTubeRepository @Inject constructor(
     private val innerTube: InnerTubeClient,
     private val extractor: YouTubeStreamExtractor,
     private val auth: YtMusicAuthManager,
+    private val catalog: YouTubeCatalogStore,
     preferences: YtMusicPreferences,
 ) {
     val connection: Flow<YtConnection> = preferences.connection
@@ -107,30 +110,88 @@ class YouTubeRepository @Inject constructor(
                 track.copy(
                     artist = collection.artistName?.takeIf { isAlbum } ?: track.artist,
                     album = track.album ?: collection.title.takeIf { isAlbum },
+                    albumBrowseId = track.albumBrowseId ?: collection.browseId.takeIf { isAlbum },
                     artworkUrl = track.artworkUrl ?: collection.artworkUrl,
                 )
             )
         }.distinctBy { it.id }
     }
 
+    data class ArtistPage(val artist: Artist, val songs: List<Song>)
+    data class AlbumPage(val album: Album, val songs: List<Song>)
+
+    /**
+     * The songs of the artist behind a made-up id. Null when YouTube has no such artist;
+     * throws when it cannot be reached. [knownName] is the name in the library, if any.
+     */
+    suspend fun artistPage(id: Long, knownName: String?): ArtistPage? {
+        val page = catalog.page(id)
+        val name = page?.name ?: knownName ?: catalog.artistName(id) ?: return null
+        val browseId = page?.browseId ?: innerTube.search(name, YouTubeSearchCategory.ARTISTS).collections
+            .firstOrNull { it.title.equals(name, ignoreCase = true) }?.browseId ?: return null
+        val songs = innerTube.fetchCollectionSongs(browseId).map(::toSong).distinctBy { it.id }
+        if (songs.isEmpty()) return null
+        return ArtistPage(Artist(id = id, name = name, songCount = songs.size), songs)
+    }
+
+    /** Same contract as [artistPage]. */
+    suspend fun albumPage(id: Long, knownTitle: String?, knownArtist: String?): AlbumPage? {
+        val page = catalog.page(id)
+        val title = page?.name ?: knownTitle ?: return null
+        val artist = page?.artistName ?: knownArtist
+        val collection = page?.browseId?.let {
+            YouTubeCollection(it, title, "", artist, page.artworkUrl, YouTubeCollection.Kind.ALBUM)
+        } ?: innerTube.search("$title ${artist.orEmpty()}", YouTubeSearchCategory.ALBUMS).collections
+            .firstOrNull { found ->
+                found.title.equals(title, ignoreCase = true) &&
+                    (artist == null || found.artistName.equals(artist, ignoreCase = true))
+            } ?: return null
+        val songs = collectionSongs(collection).mapIndexed { index, song -> song.copy(trackNumber = index + 1) }
+        if (songs.isEmpty()) return null
+        return AlbumPage(
+            album = Album(
+                id = id,
+                title = title,
+                artist = artist ?: songs.first().artist,
+                year = 0,
+                dateAdded = 0L,
+                albumArtUriString = collection.artworkUrl ?: songs.firstNotNullOfOrNull { it.albumArtUriString },
+                songCount = songs.size,
+            ),
+            songs = songs,
+        )
+    }
+
+    /** Rebuilds the song of a queued `ytmusic://` item, e.g. after a restart. */
+    fun songFromUri(contentUri: String, artworkUrl: String?, durationMs: Long = 0L): Song? =
+        YtSongUri.track(contentUri, artworkUrl)?.let(::toSong)
+            ?.let { if (it.duration <= 0L && durationMs > 0L) it.copy(duration = durationMs) else it }
+
+    suspend fun recordPlayed(contentUri: String, artworkUrl: String?, durationMs: Long) {
+        songFromUri(contentUri, artworkUrl, durationMs)?.let { catalog.recordPlayed(it) }
+    }
+
     fun toSong(track: YouTubeTrack): Song {
         val artistName = track.artist.ifBlank { "YouTube Music" }
         val albumName = track.album?.takeIf { it.isNotBlank() } ?: "YouTube Music"
-        val artistId = -(YOUTUBE_ARTIST_ID_OFFSET + stableHash(artistName.lowercase()))
-        val albumId = -(YOUTUBE_ALBUM_ID_OFFSET + stableHash(albumName.lowercase()))
+        val artistId = artistIdFor(artistName)
+        // Many albums share a title ("Greatest Hits"), so the page id decides when it is known.
+        val albumId = albumIdFor(track.albumBrowseId ?: albumName.lowercase())
         val contentUriString = YtSongUri.encode(
             videoId = track.videoId,
             title = track.title,
             artist = artistName,
             album = albumName,
             durationSeconds = track.durationSeconds,
+            artists = track.artists,
+            albumBrowseId = track.albumBrowseId,
         )
-        return Song(
+        val song = Song(
             id = songIdFor(track.videoId).toString(),
             title = track.title,
             artist = artistName,
             artistId = artistId,
-            artists = listOf(ArtistRef(id = artistId, name = artistName, isPrimary = true)),
+            artists = artistRefs(track.artists, artistName),
             album = albumName,
             albumId = albumId,
             albumArtist = artistName,
@@ -151,6 +212,16 @@ class YouTubeRepository @Inject constructor(
             sampleRate = null,
             youtubeVideoId = track.videoId,
         )
+        catalog.remember(
+            song,
+            pages = track.artists.map { YouTubeEntityRow(artistIdFor(it.name), it.name, it.browseId) } +
+                listOfNotNull(
+                    track.albumBrowseId?.let {
+                        YouTubeEntityRow(albumId, albumName, it, artistName = artistName, artworkUrl = track.artworkUrl)
+                    }
+                ),
+        )
+        return song
     }
 
     companion object {
@@ -161,6 +232,23 @@ class YouTubeRepository @Inject constructor(
 
         fun songIdFor(videoId: String): Long =
             -(YOUTUBE_SONG_ID_OFFSET + stableHash(videoId))
+
+        fun artistIdFor(name: String): Long = -(YOUTUBE_ARTIST_ID_OFFSET + stableHash(name.lowercase()))
+
+        private fun albumIdFor(key: String): Long = -(YOUTUBE_ALBUM_ID_OFFSET + stableHash(key))
+
+        /** A hash is below 2^31, so every kind of id has a band of its own. */
+        fun isYouTubeSongId(id: Long): Boolean = -id - YOUTUBE_SONG_ID_OFFSET in 0..Int.MAX_VALUE + 1L
+        fun isYouTubeAlbumId(id: Long): Boolean = -id - YOUTUBE_ALBUM_ID_OFFSET in 0..Int.MAX_VALUE + 1L
+        fun isYouTubeArtistId(id: Long): Boolean = -id - YOUTUBE_ARTIST_ID_OFFSET in 0..Int.MAX_VALUE + 1L
+
+        /** The first credit is the primary artist. */
+        fun artistRefs(credits: List<YouTubeArtistCredit>, fallbackName: String): List<ArtistRef> =
+            credits.ifEmpty { listOf(YouTubeArtistCredit(fallbackName, null)) }
+                .distinctBy { it.name.lowercase() }
+                .mapIndexed { index, credit ->
+                    ArtistRef(id = artistIdFor(credit.name), name = credit.name, isPrimary = index == 0)
+                }
 
         private fun stableHash(value: String): Long =
             value.hashCode().toLong().absoluteValue

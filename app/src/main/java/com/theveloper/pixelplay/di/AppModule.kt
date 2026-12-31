@@ -165,7 +165,8 @@ object AppModule {
             PixelPlayDatabase.MIGRATION_38_39,
             PixelPlayDatabase.MIGRATION_39_40,
             PixelPlayDatabase.MIGRATION_40_41,
-            PixelPlayDatabase.MIGRATION_41_42
+            PixelPlayDatabase.MIGRATION_41_42,
+            PixelPlayDatabase.MIGRATION_42_43
         )
             .addCallback(PixelPlayDatabase.createRuntimeArtifactsCallback())
             .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
@@ -209,6 +210,11 @@ object AppModule {
     fun provideEngagementDao(database: PixelPlayDatabase): EngagementDao {
         return database.engagementDao()
     }
+
+    @Singleton
+    @Provides
+    fun provideYouTubeCatalogDao(database: PixelPlayDatabase): com.theveloper.pixelplay.data.database.YouTubeCatalogDao =
+        database.youTubeCatalogDao()
 
     @Singleton
     @Provides
@@ -384,7 +390,9 @@ object AppModule {
         songRepository: SongRepository,
         favoritesDao: FavoritesDao,
         artistImageRepository: ArtistImageRepository,
-        folderTreeBuilder: FolderTreeBuilder
+        folderTreeBuilder: FolderTreeBuilder,
+        youTubeCatalog: com.theveloper.pixelplay.data.youtube.YouTubeCatalogStore,
+        youTubeLibraryMirror: com.theveloper.pixelplay.data.youtube.YouTubeLibraryMirror,
     ): MusicRepository {
         return MusicRepositoryImpl(
             context = context,
@@ -399,7 +407,9 @@ object AppModule {
             songRepository = songRepository,
             favoritesDao = favoritesDao,
             artistImageRepository = artistImageRepository,
-            folderTreeBuilder = folderTreeBuilder
+            folderTreeBuilder = folderTreeBuilder,
+            youTubeCatalog = youTubeCatalog,
+            youTubeLibraryMirror = youTubeLibraryMirror,
         )
 
     }

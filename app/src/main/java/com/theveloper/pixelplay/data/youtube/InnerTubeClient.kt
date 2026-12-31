@@ -37,7 +37,12 @@ data class YouTubeTrack(
     val album: String? = null,
     val artworkUrl: String? = null,
     val durationSeconds: Int? = null,
+    /** Every credited artist that has a YouTube Music page. */
+    val artists: List<YouTubeArtistCredit> = emptyList(),
+    val albumBrowseId: String? = null,
 )
+
+data class YouTubeArtistCredit(val name: String, val browseId: String?)
 
 /** Connected YouTube Music account identity, resolved from the account menu. */
 data class YoutubeAccountInfo(
@@ -852,6 +857,24 @@ class InnerTubeClient @Inject constructor(
         )
     }
 
+    private class Credits(val artists: List<YouTubeArtistCredit>, val album: String?, val albumBrowseId: String?)
+
+    /** The runs of a subtitle that link to an artist or album page. */
+    private fun creditsOf(runs: List<JsonObject>): Credits {
+        val links = runs.mapNotNull { run ->
+            val id = run.obj("navigationEndpoint")?.obj("browseEndpoint")?.string("browseId") ?: return@mapNotNull null
+            val text = run.string("text")?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            id to text
+        }
+        val album = links.firstOrNull { it.first.startsWith("MPRE") }
+        return Credits(
+            artists = links.filter { it.first.startsWith("UC") }.distinctBy { it.first }
+                .map { YouTubeArtistCredit(name = it.second, browseId = it.first) },
+            album = album?.second,
+            albumBrowseId = album?.first,
+        )
+    }
+
     private fun parseSong(renderer: JsonObject): YouTubeTrack? {
         val videoId = directWatchVideoId(renderer)
             ?: findString(renderer, "videoId")
@@ -882,18 +905,16 @@ class InnerTubeClient @Inject constructor(
         val allDetails = detailRuns + fixedRuns +
             renderer.obj("subtitle")?.array("runs")?.mapNotNull { it.asObject() }.orEmpty()
 
-        val artist = allDetails.firstOrNull { run ->
-            run.obj("navigationEndpoint")?.obj("browseEndpoint")?.string("browseId")?.startsWith("UC") == true
-        }?.string("text") ?: allDetails.mapNotNull { it.string("text") }
-            .firstOrNull { it.isLikelyArtist() }
+        val credits = creditsOf(allDetails)
+        val artist = credits.artists.firstOrNull()?.name
+            ?: allDetails.mapNotNull { it.string("text") }.firstOrNull { it.isLikelyArtist() }
             ?: "Unknown artist"
-        val album = allDetails.firstOrNull { run ->
-            run.obj("navigationEndpoint")?.obj("browseEndpoint")?.string("browseId")?.startsWith("MPRE") == true
-        }?.string("text")
         val duration = allDetails.mapNotNull { it.string("text") }
             .firstNotNullOfOrNull(::parseDuration)
             ?: renderer.string("lengthSeconds")?.toIntOrNull()
-        return YouTubeTrack(videoId, title, artist, album, extractArtwork(renderer), duration)
+        return YouTubeTrack(
+            videoId, title, artist, credits.album, extractArtwork(renderer), duration, credits.artists, credits.albumBrowseId,
+        )
     }
 
     private fun parseCardShelfSong(renderer: JsonObject): YouTubeTrack? {
@@ -909,15 +930,14 @@ class InnerTubeClient @Inject constructor(
             ?: renderer.obj("title")?.string("simpleText")?.trim()?.takeIf { it.isNotBlank() }
             ?: return null
         val details = renderer.obj("subtitle")?.array("runs")?.mapNotNull { it.asObject() }.orEmpty()
-        val artist = details.firstOrNull { run ->
-            run.obj("navigationEndpoint")?.obj("browseEndpoint")?.string("browseId")?.startsWith("UC") == true
-        }?.string("text") ?: details.mapNotNull { it.string("text") }
-            .firstOrNull { it.isLikelyArtist() } ?: "Unknown artist"
-        val album = details.firstOrNull { run ->
-            run.obj("navigationEndpoint")?.obj("browseEndpoint")?.string("browseId")?.startsWith("MPRE") == true
-        }?.string("text")
+        val credits = creditsOf(details)
+        val artist = credits.artists.firstOrNull()?.name
+            ?: details.mapNotNull { it.string("text") }.firstOrNull { it.isLikelyArtist() }
+            ?: "Unknown artist"
         val duration = details.mapNotNull { it.string("text") }.firstNotNullOfOrNull(::parseDuration)
-        return YouTubeTrack(videoId, title, artist, album, extractArtwork(renderer), duration)
+        return YouTubeTrack(
+            videoId, title, artist, credits.album, extractArtwork(renderer), duration, credits.artists, credits.albumBrowseId,
+        )
     }
 
     private fun parseTwoRowSong(renderer: JsonObject): YouTubeTrack? {
@@ -931,15 +951,14 @@ class InnerTubeClient @Inject constructor(
             ?: renderer.obj("title")?.string("simpleText")?.trim()?.takeIf { it.isNotBlank() }
             ?: return null
         val details = renderer.obj("subtitle")?.array("runs")?.mapNotNull { it.asObject() }.orEmpty()
-        val artist = details.firstOrNull { run ->
-            run.obj("navigationEndpoint")?.obj("browseEndpoint")?.string("browseId")?.startsWith("UC") == true
-        }?.string("text") ?: details.mapNotNull { it.string("text") }
-            .firstOrNull { it.isLikelyArtist() } ?: "Unknown artist"
-        val album = details.firstOrNull { run ->
-            run.obj("navigationEndpoint")?.obj("browseEndpoint")?.string("browseId")?.startsWith("MPRE") == true
-        }?.string("text")
+        val credits = creditsOf(details)
+        val artist = credits.artists.firstOrNull()?.name
+            ?: details.mapNotNull { it.string("text") }.firstOrNull { it.isLikelyArtist() }
+            ?: "Unknown artist"
         val duration = details.mapNotNull { it.string("text") }.firstNotNullOfOrNull(::parseDuration)
-        return YouTubeTrack(videoId, title, artist, album, extractArtwork(renderer), duration)
+        return YouTubeTrack(
+            videoId, title, artist, credits.album, extractArtwork(renderer), duration, credits.artists, credits.albumBrowseId,
+        )
     }
 
     private fun parsePlaylistPanelSong(renderer: JsonObject): YouTubeTrack? {
@@ -949,14 +968,17 @@ class InnerTubeClient @Inject constructor(
                 ?.joinToString("") { it.asObject()?.string("text").orEmpty() }
                 ?.trim()?.takeIf { it.isNotBlank() }
             ?: return null
-        val artist = renderer.obj("longBylineText")?.array("runs")
-            ?.firstOrNull()?.asObject()?.string("text")
+        val credits = creditsOf(renderer.obj("longBylineText")?.array("runs")?.mapNotNull { it.asObject() }.orEmpty())
+        val artist = credits.artists.firstOrNull()?.name
+            ?: renderer.obj("longBylineText")?.array("runs")?.firstOrNull()?.asObject()?.string("text")
             ?: renderer.obj("shortBylineText")?.array("runs")
                 ?.firstOrNull()?.asObject()?.string("text")
             ?: "Unknown artist"
         val duration = renderer.obj("lengthText")?.string("simpleText")?.let(::parseDuration)
             ?: renderer.string("lengthSeconds")?.toIntOrNull()
-        return YouTubeTrack(videoId, title, artist, null, extractArtwork(renderer), duration)
+        return YouTubeTrack(
+            videoId, title, artist, credits.album, extractArtwork(renderer), duration, credits.artists, credits.albumBrowseId,
+        )
     }
 
     private fun parseVideoRenderer(renderer: JsonObject): YouTubeTrack? {

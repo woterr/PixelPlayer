@@ -156,6 +156,9 @@ interface MusicRepository {
      */
     suspend fun getAllSongsOnce(): List<Song>
 
+    /** The library plus YouTube songs that were played without being saved. */
+    suspend fun getListenableSongsOnce(): List<Song>
+
     /**
      * Returns one representative song per unique album art URI for maintenance tools that
      * operate on artwork-derived palettes.

@@ -7,14 +7,20 @@ import androidx.lifecycle.viewModelScope
 import com.theveloper.pixelplay.data.model.Album
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.repository.MusicRepository // Importar MusicRepository
+import com.theveloper.pixelplay.data.youtube.YouTubeRepository
 import com.theveloper.pixelplay.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -30,6 +36,7 @@ data class AlbumDetailUiState(
 class AlbumDetailViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val musicRepository: MusicRepository,
+    private val youTubeRepository: YouTubeRepository,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -54,10 +61,12 @@ class AlbumDetailViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
-                val albumDetailsFlow = musicRepository.getAlbumById(id)
-                val albumSongsFlow = musicRepository.getSongsForAlbum(id)
+                val saved = combine(
+                    musicRepository.getAlbumById(id),
+                    musicRepository.getSongsForAlbum(id),
+                ) { album, songs -> album to songs }
 
-                combine(albumDetailsFlow, albumSongsFlow) { album, songs ->
+                (if (YouTubeRepository.isYouTubeAlbumId(id)) youTubeAlbum(id, saved.first()) else saved).map { (album, songs) ->
                     if (album != null) {
                         AlbumDetailUiState(
                             album = album,
@@ -95,6 +104,25 @@ class AlbumDetailViewModel @Inject constructor(
                     )
                 }
             }
+        }
+    }
+
+    /** The saved rows hold only the songs that were liked or put in a playlist, so the full album wins. */
+    private fun youTubeAlbum(id: Long, saved: Pair<Album?, List<Song>>): Flow<Pair<Album?, List<Song>>> = flow {
+        val (album, songs) = saved
+        val hasSaved = album != null && songs.isNotEmpty()
+        if (hasSaved) emit(saved)
+        val page = try {
+            youTubeRepository.albumPage(id, album?.title, album?.artist)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (hasSaved) return@flow
+            throw e
+        }
+        when {
+            page != null -> emit(page.album to page.songs)
+            !hasSaved -> emit(null to emptyList())
         }
     }
 

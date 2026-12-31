@@ -521,7 +521,7 @@ fun SongInfoBottomSheet(
                                             onShareClick = { showShareSheet = true },
                                             playButtonShape = playButtonShape,
                                             evenCornerRadiusElems = evenCornerRadiusElems,
-                                            showFavorite = !isYouTubeSong,
+                                            showFavorite = true,
                                             showShare = true
                                         )
 
@@ -538,21 +538,22 @@ fun SongInfoBottomSheet(
                                             )
                                         }
 
-                                        if (!isYouTubeSong) {
-                                            Row3Actions(
-                                                onAddToPlaylist = onAddToPlayList,
-                                                onDelete = {
-                                                    (context as? Activity)?.let { activity ->
-                                                        onDeleteFromDevice(activity, song) { result ->
-                                                            if (result) {
-                                                                removeFromListTrigger()
-                                                                onDismiss()
-                                                            }
-                                                        }
+                                        val deleteFromDevice = {
+                                            (context as? Activity)?.let { activity ->
+                                                onDeleteFromDevice(activity, song) { result ->
+                                                    if (result) {
+                                                        removeFromListTrigger()
+                                                        onDismiss()
                                                     }
                                                 }
-                                            )
+                                            }
+                                            Unit
                                         }
+                                        Row3Actions(
+                                            onAddToPlaylist = onAddToPlayList,
+                                            // A streamed song has no file to delete.
+                                            onDelete = deleteFromDevice.takeUnless { isYouTubeSong },
+                                        )
 
                                         if (!isYouTubeSong) {
                                             val shouldRenderWatchTransferRow =
@@ -635,7 +636,7 @@ fun SongInfoBottomSheet(
                                                 icon = Icons.Rounded.Album,
                                                 iconDescription = stringResource(R.string.song_info_album_label),
                                                 shape = infoSegmentItemShape,
-                                                onClick = if (isYouTubeSong) null else ({ onNavigateToAlbum() }),
+                                                onClick = { onNavigateToAlbum() },
                                             )
 
                                             SongInfoSegmentedListItem(
@@ -644,16 +645,12 @@ fun SongInfoBottomSheet(
                                                 icon = Icons.Rounded.Person,
                                                 iconDescription = stringResource(R.string.song_info_artist_label),
                                                 shape = infoSegmentItemShape,
-                                                onClick = if (isYouTubeSong) {
-                                                    null
-                                                } else {
-                                                    ({
-                                                        if (song.artists.size > 1) {
-                                                            showArtistPicker = true
-                                                        } else {
-                                                            onNavigateToArtist()
-                                                        }
-                                                    })
+                                                onClick = {
+                                                    if (song.artists.size > 1) {
+                                                        showArtistPicker = true
+                                                    } else {
+                                                        onNavigateToArtist()
+                                                    }
                                                 },
                                             )
 
@@ -1625,7 +1622,7 @@ private fun DownloadActionsRow(
 @Composable
 private fun Row3Actions(
     onAddToPlaylist: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: (() -> Unit)?
 ) {
     val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
     var clickPending by remember { mutableStateOf(false) }
@@ -1718,7 +1715,7 @@ private fun Row3Actions(
             )
         }
 
-        FilledTonalButton(
+        if (onDelete != null) FilledTonalButton(
             modifier = Modifier
                 .weight(weightDelete)
                 .heightIn(min = 66.dp),

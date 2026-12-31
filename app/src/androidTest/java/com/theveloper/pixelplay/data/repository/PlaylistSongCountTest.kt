@@ -12,6 +12,8 @@ import com.theveloper.pixelplay.data.database.LocalPlaylistDao
 import com.theveloper.pixelplay.data.database.PixelPlayDatabase
 import com.theveloper.pixelplay.data.preferences.PlaylistPreferencesRepository
 import com.theveloper.pixelplay.data.preferences.UserPreferencesRepository
+import com.theveloper.pixelplay.data.youtube.YouTubeCatalogStore
+import com.theveloper.pixelplay.data.youtube.YouTubeLibraryMirror
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
@@ -53,7 +55,11 @@ class PlaylistSongCountTest {
             context.preferencesDataStoreFile("test_settings_${System.nanoTime()}")
         }
         val userPrefs = UserPreferencesRepository(dataStore, Json { ignoreUnknownKeys = true })
-        repo = PlaylistPreferencesRepository(dao, userPrefs)
+        repo = PlaylistPreferencesRepository(
+            dao,
+            userPrefs,
+            YouTubeLibraryMirror(db.musicDao(), YouTubeCatalogStore(db.youTubeCatalogDao())),
+        )
     }
 
     @After

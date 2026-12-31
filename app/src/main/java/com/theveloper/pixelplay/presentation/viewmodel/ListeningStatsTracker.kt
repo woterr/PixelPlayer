@@ -66,12 +66,6 @@ class ListeningStatsTracker @Inject constructor(
         durationMs: Long,
         isPlaying: Boolean
     ) {
-        // Transient YouTube Music items have no Room row, so they must not
-        // enter local playback history or daily-mix engagement stats.
-        if (song?.isYouTube == true) {
-            finalizeCurrentSession()
-            return
-        }
         onTrackChanged(
             songId = song?.id,
             positionMs = positionMs,

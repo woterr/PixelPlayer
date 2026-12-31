@@ -6,9 +6,11 @@ import com.theveloper.pixelplay.data.database.MusicDao
 import com.theveloper.pixelplay.data.database.SongArtistCrossRef
 import com.theveloper.pixelplay.data.database.SongEntity
 import com.theveloper.pixelplay.data.database.SourceType
+import com.theveloper.pixelplay.data.database.serializeArtistRefs
 import com.theveloper.pixelplay.data.model.Song
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.first
 import timber.log.Timber
 
 /**
@@ -23,8 +25,22 @@ import timber.log.Timber
  */
 @Singleton
 class YouTubeLibraryMirror @Inject constructor(
-    private val musicDao: MusicDao
+    private val musicDao: MusicDao,
+    private val catalog: YouTubeCatalogStore,
 ) {
+
+    /** Saves those of [songIds] that are YouTube songs the library does not hold yet. */
+    suspend fun saveToLibrary(songIds: Collection<String>) {
+        val wanted = songIds.filter { id -> id.toLongOrNull()?.let(YouTubeRepository::isYouTubeSongId) == true }.distinct()
+        wanted.chunked(LOOKUP_CHUNK).forEach { chunk ->
+            val saved = musicDao.getSongsByIds(chunk.map { it.toLong() }, emptyList(), false).first()
+                .mapTo(HashSet()) { it.id.toString() }
+            val missing = chunk.filterNot { it in saved }
+            if (missing.isEmpty()) return@forEach
+            val played = catalog.songsByIds(missing.map { it.toLong() }).first().associateBy { it.id }
+            mirrorForPersistence(missing.mapNotNull { catalog.shownSong(it) ?: played[it] })
+        }
+    }
 
     /**
      * Upserts the YouTube songs in [songs] (song + artist + album rows).
@@ -97,6 +113,7 @@ class YouTubeLibraryMirror @Inject constructor(
                     mimeType = null,
                     bitrate = null,
                     sampleRate = null,
+                    artistsJson = song.artists.takeIf { it.size > 1 }?.let(::serializeArtistRefs),
                     sourceType = SourceType.fromContentUri(song.contentUriString)
                 )
             )
@@ -117,6 +134,7 @@ class YouTubeLibraryMirror @Inject constructor(
     }
 
     private companion object {
+        const val LOOKUP_CHUNK = 500
         const val YOUTUBE_FALLBACK_ARTIST = "YouTube Music"
         const val YOUTUBE_FALLBACK_ALBUM = "YouTube Music"
     }

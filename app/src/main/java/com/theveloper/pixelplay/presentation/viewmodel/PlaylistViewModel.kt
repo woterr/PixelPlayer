@@ -360,7 +360,7 @@ class PlaylistViewModel @Inject constructor(
         rule: SmartPlaylistRule,
         limit: Int
     ): List<String> {
-        val allSongs = musicRepository.getAllSongsOnce()
+        val allSongs = musicRepository.getListenableSongsOnce()
         if (allSongs.isEmpty()) return emptyList()
 
         val engagements = dailyMixManager.getAllEngagementStats()

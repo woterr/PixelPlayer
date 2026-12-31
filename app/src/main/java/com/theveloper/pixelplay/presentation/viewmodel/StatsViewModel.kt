@@ -144,6 +144,8 @@ class StatsViewModel @Inject constructor(
             playbackStatsRepository.refreshFlow
                 .drop(1)
                 .collectLatest {
+                    // The play that just finished may be a song seen for the first time.
+                    cachedSongs = null
                     val selectedRange = _uiState.value.selectedRange
                     refreshRange(
                         range = selectedRange,
@@ -171,7 +173,7 @@ class StatsViewModel @Inject constructor(
         cachedSongs?.let { existing ->
             if (existing.isNotEmpty()) return existing
         }
-        val songs = musicRepository.getAllSongsOnce()
+        val songs = musicRepository.getListenableSongsOnce()
         cachedSongs = songs
         return songs
     }

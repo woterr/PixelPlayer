@@ -18,7 +18,8 @@ import javax.inject.Singleton
 @Singleton
 class PlaylistPreferencesRepository @Inject constructor(
     private val localPlaylistDao: LocalPlaylistDao,
-    private val userPreferencesRepository: UserPreferencesRepository
+    private val userPreferencesRepository: UserPreferencesRepository,
+    private val youTubeLibraryMirror: com.theveloper.pixelplay.data.youtube.YouTubeLibraryMirror,
 ) {
     private val migrationMutex = Mutex()
     // Serializes read-modify-write edits to playlists. Without this, concurrent edits
@@ -66,6 +67,8 @@ class PlaylistPreferencesRepository @Inject constructor(
         source: String = "LOCAL"
     ): Playlist {
         ensureMigratedIfNeeded()
+        // A playlist stores ids only, so a streamed song has to be saved to be found again.
+        youTubeLibraryMirror.saveToLibrary(songIds)
         val now = System.currentTimeMillis()
         val newPlaylist = Playlist(
             id = customId ?: UUID.randomUUID().toString(),
@@ -127,6 +130,7 @@ class PlaylistPreferencesRepository @Inject constructor(
         editMutex.withLock {
             ensureMigratedIfNeeded()
             val existing = userPlaylistsFlow.first().find { it.id == playlistId } ?: return
+            youTubeLibraryMirror.saveToLibrary(songIdsToAdd)
             val merged = (existing.songIds + songIdsToAdd).distinct()
             updatePlaylistLocked(existing.copy(songIds = merged))
         }

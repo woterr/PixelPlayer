@@ -168,6 +168,8 @@ class MusicService : MediaLibraryService() {
     @Inject
     lateinit var listeningStatsTracker: ListeningStatsTracker
     @Inject
+    lateinit var youTubeRepository: com.theveloper.pixelplay.data.youtube.YouTubeRepository
+    @Inject
     @AppScope
     lateinit var appScope: CoroutineScope
 
@@ -370,6 +372,7 @@ class MusicService : MediaLibraryService() {
             return
         }
 
+        rememberStreamedSong(mediaItem)
         val positionMs = player.currentPosition.coerceAtLeast(0L)
         val durationMs = player.duration
         val fallbackDurationMs = mediaItem.mediaMetadata.extras
@@ -392,6 +395,25 @@ class MusicService : MediaLibraryService() {
                 fallbackDurationMs = fallbackDurationMs,
                 isPlaying = player.isPlaying
             )
+        }
+    }
+
+    private var lastStreamedSongId: String? = null
+
+    /** Stats and history store ids only; keep what is needed to name a streamed song later. */
+    private fun rememberStreamedSong(mediaItem: MediaItem) {
+        if (mediaItem.mediaId == lastStreamedSongId) return
+        val extras = mediaItem.mediaMetadata.extras
+        val uri = extras?.getString(MediaItemBuilder.EXTERNAL_EXTRA_CONTENT_URI)
+            ?: mediaItem.localConfiguration?.uri?.toString()
+            ?: return
+        if (!uri.startsWith("ytmusic://")) return
+        lastStreamedSongId = mediaItem.mediaId
+        val artwork = resolveStoredArtworkUriString(mediaItem.mediaMetadata)
+        val durationMs = extras?.getLong(MediaItemBuilder.EXTERNAL_EXTRA_DURATION, 0L) ?: 0L
+        appScope.launch(Dispatchers.IO) {
+            runCatching { youTubeRepository.recordPlayed(uri, artwork, durationMs) }
+                .onFailure { Timber.tag(TAG).w(it, "Could not remember streamed song") }
         }
     }
 

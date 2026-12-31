@@ -23,6 +23,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import androidx.core.net.toUri
 import com.theveloper.pixelplay.data.database.FavoritesDao
+import com.theveloper.pixelplay.data.youtube.YouTubeCatalogStore
+import com.theveloper.pixelplay.data.youtube.YouTubeLibraryMirror
+import com.theveloper.pixelplay.data.youtube.YouTubeRepository
 import com.theveloper.pixelplay.data.database.MusicDao
 import com.theveloper.pixelplay.data.database.SearchHistoryDao
 import com.theveloper.pixelplay.data.database.SearchHistoryEntity
@@ -99,7 +102,9 @@ class MusicRepositoryImpl @Inject constructor(
     private val songRepository: SongRepository,
     private val favoritesDao: FavoritesDao,
     private val artistImageRepository: ArtistImageRepository,
-    private val folderTreeBuilder: FolderTreeBuilder
+    private val folderTreeBuilder: FolderTreeBuilder,
+    private val youTubeCatalog: YouTubeCatalogStore,
+    private val youTubeLibraryMirror: YouTubeLibraryMirror,
 ) : MusicRepository {
 
     companion object {
@@ -705,8 +710,10 @@ class MusicRepositoryImpl @Inject constructor(
         if (songIds.isEmpty()) return flowOf(emptyList())
         val longIds = songIds.mapNotNull { it.toLongOrNull() }
         if (longIds.isEmpty()) return flowOf(emptyList())
-        return musicDao.getSongsByIds(longIds, emptyList(), false).map { entities ->
-            val songMap = entities.associate { it.id.toString() to it.toSong() }
+        val streamedIds = longIds.filter(YouTubeRepository::isYouTubeSongId)
+        val streamed = if (streamedIds.isEmpty()) flowOf(emptyList()) else youTubeCatalog.songsByIds(streamedIds)
+        return combine(musicDao.getSongsByIds(longIds, emptyList(), false), streamed) { entities, played ->
+            val songMap = played.associateBy { it.id } + entities.associate { it.id.toString() to it.toSong() }
             // Preserve the requested order
             songIds.mapNotNull { songMap[it] }
         }.flowOn(Dispatchers.IO)
@@ -732,6 +739,12 @@ class MusicRepositoryImpl @Inject constructor(
             allowedParentDirs = allowedParentDirs,
             applyDirectoryFilter = applyDirectoryFilter
         ).first().map { it.toSong() }
+    }
+
+    override suspend fun getListenableSongsOnce(): List<Song> {
+        val library = getAllSongsOnce()
+        val known = library.mapTo(HashSet()) { it.id }
+        return library + youTubeCatalog.playedSongs().filterNot { it.id in known }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -806,6 +819,8 @@ class MusicRepositoryImpl @Inject constructor(
     override suspend fun setFavoriteStatus(songId: String, isFavorite: Boolean) = withContext(Dispatchers.IO) {
         val id = songId.toLongOrNull() ?: return@withContext
         if (isFavorite) {
+            // Favorites lists join the songs table, so a streamed song needs a row there.
+            youTubeLibraryMirror.saveToLibrary(listOf(songId))
             favoritesDao.setFavorite(
                 com.theveloper.pixelplay.data.database.FavoritesEntity(
                     songId = id,

@@ -87,4 +87,36 @@ class YtSongUriTest {
         assertThat(decoded["tt"]).isEqualTo("Décimo")
         assertThat(decoded["ta"]).isEqualTo("Çetin İlkay")
     }
+
+    @Test
+    fun `artist and album pages survive the round trip`() {
+        val artists = listOf(YouTubeArtistCredit("A | B & C", "UCone"), YouTubeArtistCredit("D", null))
+        val uri = YtSongUri.encode("abc123", "Song", "A | B & C", "Album", 214, artists, "MPREb_1")
+
+        val track = YtSongUri.track(uri, artworkUrl = "https://art")!!
+        assertThat(track.artists).isEqualTo(artists)
+        assertThat(track.albumBrowseId).isEqualTo("MPREb_1")
+        assertThat(track.artworkUrl).isEqualTo("https://art")
+        assertThat(YtSongUri.videoId(uri)).isEqualTo("abc123")
+    }
+
+    @Test
+    fun `a uri saved by an older version still yields its track`() {
+        val track = YtSongUri.track("ytmusic://abc123?tt=Song&ta=Artist&td=214")!!
+        assertThat(track.artists).isEmpty()
+        assertThat(track.albumBrowseId).isNull()
+        assertThat(track.durationSeconds).isEqualTo(214)
+        assertThat(YtSongUri.track("ytmusic://abc123")).isNull()
+    }
+
+    @Test
+    fun `song artist and album ids are told apart`() {
+        val song = YouTubeRepository.songIdFor("abc123")
+        val artist = YouTubeRepository.artistIdFor("Artist")
+        assertThat(YouTubeRepository.isYouTubeSongId(song)).isTrue()
+        assertThat(YouTubeRepository.isYouTubeArtistId(song)).isFalse()
+        assertThat(YouTubeRepository.isYouTubeAlbumId(artist)).isFalse()
+        assertThat(YouTubeRepository.isYouTubeArtistId(artist)).isTrue()
+        assertThat(YouTubeRepository.isYouTubeArtistId(42L)).isFalse()
+    }
 }

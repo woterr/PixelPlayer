@@ -115,7 +115,9 @@ class MusicRepositoryImplTest {
 
             favoritesDao = mockFavoritesDao,
             artistImageRepository = mockArtistImageRepository,
-            folderTreeBuilder = mockk(relaxed = true)
+            folderTreeBuilder = mockk(relaxed = true),
+            youTubeCatalog = mockk(relaxed = true),
+            youTubeLibraryMirror = mockk(relaxed = true),
         )
     }
 
