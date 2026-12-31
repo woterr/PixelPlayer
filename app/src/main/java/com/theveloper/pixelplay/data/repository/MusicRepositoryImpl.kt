@@ -248,7 +248,7 @@ class MusicRepositoryImpl @Inject constructor(
                 )
             }.flatMapLatest { it }
         }.map { pagingData ->
-            pagingData.map { entity -> entity.toAlbum() }
+            pagingData.filter { it.isRealAlbum }.map { entity -> entity.toAlbum() }
         }.flowOn(Dispatchers.IO)
     }
 
@@ -361,7 +361,7 @@ class MusicRepositoryImpl @Inject constructor(
             minTracks = minTracks,
             limit = limit,
             offset = offset
-        ).map { it.toAlbum() }
+        ).filter { it.isRealAlbum }.map { it.toAlbum() }
     }
 
     override suspend fun getArtistsPage(
@@ -452,7 +452,7 @@ class MusicRepositoryImpl @Inject constructor(
         }.flatMapLatest { (allowedDirs, blockedDirs) ->
             val (allowedParentDirs, applyFilter) = computeAllowedDirs(allowedDirs, blockedDirs)
             musicDao.getAlbums(allowedParentDirs, applyFilter, storageFilter.toFilterMode(), minTracks)
-                .map { entities -> entities.map { it.toAlbum() } }
+                .map { entities -> entities.filter { it.isRealAlbum }.map { it.toAlbum() } }
                 .distinctUntilChanged()
         }.conflate().flowOn(Dispatchers.IO)
     }
@@ -804,7 +804,7 @@ class MusicRepositoryImpl @Inject constructor(
             minTracks = minTracks,
             limit = Int.MAX_VALUE,
             offset = 0
-        ).map { it.toAlbum() }
+        ).filter { it.isRealAlbum }.map { it.toAlbum() }
     }
 
     override suspend fun getAllArtistsOnce(): List<Artist> = withContext(Dispatchers.IO) {
@@ -1197,3 +1197,7 @@ class MusicRepositoryImpl @Inject constructor(
         )
     }
 }
+
+/** The other one holds every YouTube song whose album is not known, which have nothing in common. */
+private val com.theveloper.pixelplay.data.database.AlbumEntity.isRealAlbum: Boolean
+    get() = id != YouTubeRepository.UNKNOWN_ALBUM_ID

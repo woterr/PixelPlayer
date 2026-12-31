@@ -175,6 +175,11 @@
     <string name="song_info_ringtone_local_only">Only local songs can be used as ringtones.</string>
     <string name="song_info_ringtone_missing_file">Couldn\'t prepare this audio file for ringtone.</string>
     <string name="song_info_ringtone_failed">Couldn\'t set ringtone: %1$s</string>
+    <string name="song_info_player_open">Song options</string>
+    <string name="song_info_player_playlist">Add to playlist</string>
+    <string name="song_info_player_album">Go to album</string>
+    <string name="song_info_player_artist">Go to artist</string>
+    <string name="song_info_player_delete">Delete</string>
     <string name="song_info_tab_options">Options</string>
     <string name="song_info_tab_options_badge">OPTIONS</string>
     <string name="song_info_tab_info">Info</string>
@@ -519,6 +524,12 @@
     <string name="artist_detail_invalid_id">Invalid artist ID</string>
     <string name="artist_detail_id_not_found">Artist ID not found</string>
     <string name="artist_error_loading_artist">Error loading artist data: %s</string>
+    <string name="artist_top_songs">Top songs</string>
+    <string name="artist_show_all_songs">Show all %1$d songs</string>
+    <string name="artist_about_more">Read more</string>
+    <string name="artist_about_less">Show less</string>
+    <string name="artist_in_library">In your library</string>
+    <string name="artist_songs_without_album">Songs without an album</string>
     <string name="artist_detail_not_found">Could not find the artist</string>
 
     <!-- SongRemovalStateHolder -->

@@ -3005,7 +3005,7 @@ private fun YouTubeSettingsSectionContent(
     var showAddonSheet by remember { mutableStateOf(false) }
     val designViewModel: DesignViewModel = hiltViewModel()
     val seen by designViewModel.seen.collectAsStateWithLifecycle()
-    DisposableEffect(Unit) { onDispose { designViewModel.markSeen(setOf(NewSettings.YOUTUBE_SYNC)) } }
+    DisposableEffect(Unit) { onDispose { designViewModel.markSeen(setOf(NewSettings.YOUTUBE_SYNC, NewSettings.YOUTUBE_LINKS)) } }
 
     LaunchedEffect(sessionStatus.message) {
         sessionStatus.message?.let { message ->
@@ -3132,6 +3132,7 @@ private fun YouTubeSettingsSectionContent(
                 onClick = onOpenLogin
             )
         }
+        YouTubeLinkSetting(isNew = seen.hasNew(NewSettings.YOUTUBE_LINKS))
     }
 
     if (connection.isConnected) {

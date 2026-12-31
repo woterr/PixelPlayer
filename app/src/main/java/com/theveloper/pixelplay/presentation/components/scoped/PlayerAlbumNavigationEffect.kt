@@ -19,12 +19,12 @@ internal fun PlayerAlbumNavigationEffect(
 ) {
     val latestSheetCollapsedTargetY by rememberUpdatedState(sheetCollapsedTargetY)
     LaunchedEffect(navController) {
-        playerViewModel.albumNavigationRequests.collectLatest { albumId ->
+        playerViewModel.albumNavigationRequests.collectLatest { song ->
             sheetMotionController.snapCollapsed(latestSheetCollapsedTargetY)
             playerViewModel.collapsePlayerSheet()
 
             navController.navigateSafelyReplacing(
-                route = Screen.AlbumDetail.createRoute(albumId),
+                route = Screen.AlbumDetail.createRoute(song),
                 patternToPop = Screen.AlbumDetail.route
             )
         }

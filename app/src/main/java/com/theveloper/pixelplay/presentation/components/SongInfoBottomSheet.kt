@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.shape.CircleShape
 import com.theveloper.pixelplay.ui.theme.RoundedCornerShape
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
@@ -149,6 +150,8 @@ fun SongInfoBottomSheet(
         coverArtUpdate: CoverArtUpdate?
     ) -> Unit,
     removeFromListTrigger: () -> Unit,
+    /** Opened for the song in the player, which has its own buttons for playing, liking and going on. */
+    isForPlayer: Boolean = false,
     songInfoViewModel: SongInfoBottomSheetViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -517,30 +520,6 @@ fun SongInfoBottomSheet(
                                             .padding(horizontal = 16.dp),
                                         verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Row1Actions(
-                                            isFavorite = isFavorite,
-                                            onPlaySong = onPlaySong,
-                                            onToggleFavorite = onToggleFavorite,
-                                            onShareClick = { showShareSheet = true },
-                                            playButtonShape = playButtonShape,
-                                            evenCornerRadiusElems = evenCornerRadiusElems,
-                                            showFavorite = true,
-                                            showShare = true
-                                        )
-
-                                        Row2Actions(
-                                            onAddToQueue = onAddToQueue,
-                                            onAddNextToQueue = onAddNextToQueue
-                                        )
-
-                                        if (isYouTubeSong) {
-                                            DownloadActionsRow(
-                                                progress = songDownloadProgress,
-                                                onDownloadClick = { songInfoViewModel.requestDownload(song) },
-                                                onCancelClick = { songInfoViewModel.cancelDownload(song) },
-                                            )
-                                        }
-
                                         val deleteFromDevice = {
                                             (context as? Activity)?.let { activity ->
                                                 onDeleteFromDevice(activity, song) { result ->
@@ -552,11 +531,48 @@ fun SongInfoBottomSheet(
                                             }
                                             Unit
                                         }
-                                        Row3Actions(
-                                            onAddToPlaylist = onAddToPlayList,
-                                            // A streamed song has no file to delete.
-                                            onDelete = deleteFromDevice.takeUnless { isYouTubeSong },
-                                        )
+                                        if (isForPlayer) {
+                                            PlayerSongActions(
+                                                onAddToPlaylist = onAddToPlayList,
+                                                onAddToQueue = onAddToQueue,
+                                                onShare = { showShareSheet = true },
+                                                onDelete = deleteFromDevice.takeUnless { isYouTubeSong },
+                                                onAlbum = onNavigateToAlbum,
+                                                onArtist = { if (song.artists.size > 1) showArtistPicker = true else onNavigateToArtist() },
+                                            )
+                                        } else {
+                                            Row1Actions(
+                                                isFavorite = isFavorite,
+                                                onPlaySong = onPlaySong,
+                                                onToggleFavorite = onToggleFavorite,
+                                                onShareClick = { showShareSheet = true },
+                                                playButtonShape = playButtonShape,
+                                                evenCornerRadiusElems = evenCornerRadiusElems,
+                                                showFavorite = true,
+                                                showShare = true
+                                            )
+
+                                            Row2Actions(
+                                                onAddToQueue = onAddToQueue,
+                                                onAddNextToQueue = onAddNextToQueue
+                                            )
+                                        }
+
+                                        if (isYouTubeSong) {
+                                            DownloadActionsRow(
+                                                progress = songDownloadProgress,
+                                                onDownloadClick = { songInfoViewModel.requestDownload(song) },
+                                                onCancelClick = { songInfoViewModel.cancelDownload(song) },
+                                            )
+                                        }
+
+                                        if (!isForPlayer) {
+                                            Row3Actions(
+                                                onAddToPlaylist = onAddToPlayList,
+                                                // A streamed song has no file to delete.
+                                                onDelete = deleteFromDevice.takeUnless { isYouTubeSong },
+                                            )
+                                        }
 
                                         if (!isYouTubeSong) {
                                             val shouldRenderWatchTransferRow =
@@ -1147,6 +1163,51 @@ private fun SongInfoSegmentedListItem(
             }
         )
     }
+}
+
+@Composable
+private fun PlayerSongActions(
+    onAddToPlaylist: () -> Unit,
+    onAddToQueue: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: (() -> Unit)?,
+    onAlbum: () -> Unit,
+    onArtist: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PlayerSongAction(Icons.AutoMirrored.Rounded.PlaylistAdd, R.string.song_info_player_playlist, scheme.primaryContainer, scheme.onPrimaryContainer, onAddToPlaylist)
+        PlayerSongAction(Icons.AutoMirrored.Rounded.QueueMusic, R.string.song_info_action_add_to_queue, scheme.tertiaryContainer, scheme.onTertiaryContainer, onAddToQueue)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PlayerSongAction(Icons.Rounded.Album, R.string.song_info_player_album, scheme.secondaryContainer, scheme.onSecondaryContainer, onAlbum)
+        PlayerSongAction(Icons.Rounded.Person, R.string.song_info_player_artist, scheme.secondaryContainer, scheme.onSecondaryContainer, onArtist)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PlayerSongAction(Icons.Rounded.Share, R.string.player_action_share, scheme.surfaceContainerHighest, scheme.onSurface, onShare)
+        if (onDelete != null) {
+            PlayerSongAction(Icons.Rounded.Delete, R.string.song_info_player_delete, scheme.errorContainer, scheme.onErrorContainer, onDelete)
+        }
+    }
+}
+
+@Composable
+private fun RowScope.PlayerSongAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: Int,
+    container: Color,
+    content: Color,
+    onClick: () -> Unit,
+) = FilledTonalButton(
+    onClick = onClick,
+    modifier = Modifier.weight(1f).heightIn(min = 66.dp),
+    colors = ButtonDefaults.filledTonalButtonColors(containerColor = container, contentColor = content),
+    contentPadding = PaddingValues(horizontal = 14.dp),
+    shape = CircleShape,
+) {
+    Icon(icon, contentDescription = null)
+    Spacer(Modifier.width(8.dp))
+    Text(stringResource(label), maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable

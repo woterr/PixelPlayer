@@ -12,7 +12,9 @@ import com.theveloper.pixelplay.data.model.Artist
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.repository.ArtistImageRepository
 import com.theveloper.pixelplay.data.repository.MusicRepository
+import com.theveloper.pixelplay.data.youtube.YouTubeCollection
 import com.theveloper.pixelplay.data.youtube.YouTubeRepository
+import com.theveloper.pixelplay.presentation.navigation.Screen
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
@@ -21,7 +23,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -40,7 +41,11 @@ import javax.inject.Inject
 data class ArtistDetailUiState(
     val artist: Artist? = null,
     val songs: List<Song> = emptyList(),
+    /** From the library only. */
     val albumSections: List<ArtistAlbumSection> = emptyList(),
+    val page: YouTubeRepository.ArtistPage? = null,
+    val topSongs: List<Song> = emptyList(),
+    val isPageLoading: Boolean = false,
     val effectiveImageUrl: String? = null,
     val isLoading: Boolean = false,
     val error: String? = null
@@ -104,70 +109,77 @@ class ArtistDetailViewModel @Inject constructor(
         currentLoadJob = viewModelScope.launch {
             Log.d("ArtistDebug", "loadArtistData: id=$id")
             _uiState.update { it.copy(isLoading = true, error = null) }
+            val isYouTube = YouTubeRepository.isYouTubeArtistId(id)
             try {
                 val saved = combine(
                     musicRepository.getArtistById(id),
                     musicRepository.getSongsForArtist(id),
                 ) { artist, songs -> artist to songs }
 
-                (if (YouTubeRepository.isYouTubeArtistId(id)) youTubeArtist(id, saved.first()) else saved)
-                    .catch { e ->
-                        _uiState.update {
-                            it.copy(
-                                error = context.getString(R.string.artist_error_loading_artist, e.localizedMessage ?: ""),
-                                isLoading = false
-                            )
-                        }
-                    }
-                    .collect { (artist, songs) ->
+                combine(saved, pageOf(id, saved)) { (artist, songs), page -> Triple(artist, songs, page) }
+                    .collect { (saved, songs, remote) ->
+                        val page = remote.page
+                        val artist = saved ?: page?.artist
                         if (artist == null) {
-                            _uiState.update {
-                                it.copy(error = context.getString(R.string.artist_detail_not_found), isLoading = false)
+                            if (!remote.isLoading) {
+                                val error = remote.error
+                                _uiState.update {
+                                    it.copy(
+                                        error = if (error == null) context.getString(R.string.artist_detail_not_found)
+                                        else context.getString(R.string.artist_error_loading_artist, error.localizedMessage ?: ""),
+                                        isLoading = false,
+                                    )
+                                }
                             }
                             return@collect
                         }
 
-                        val albumSections = buildAlbumSections(songs)
-                        val orderedSongs = albumSections.flatMap { it.songs }
+                        val albumSections = buildAlbumSections(songs, context.getString(R.string.artist_songs_without_album))
+                        val listed = remote.songs.mapTo(HashSet()) { it.id }
+                        // Someone from the library is played from the library.
+                        val allSongs = if (isYouTube) remote.songs + songs.filterNot { it.id in listed }
+                        else albumSections.flatMap { it.songs }
 
-                        // 1) Resolve effective image URL (custom > Deezer, may fetch from API)
-                        val effectiveUrl = try {
-                            artistImageRepository.getEffectiveArtistImageUrl(
-                                artistId = artist.id,
-                                artistName = artist.name
-                            )
+                        // Their own page has the right picture; the search by name behind the other may find a namesake.
+                        val pageImage = page?.artist?.imageUrl
+                        val effectiveUrl = pageImage.takeIf { isYouTube && artist.customImageUri.isNullOrBlank() } ?: try {
+                            artistImageRepository.getEffectiveArtistImageUrl(artistId = artist.id, artistName = artist.name)
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             Log.w("ArtistDebug", "Failed to resolve effective artist image: ${e.message}")
                             artist.effectiveImageUrl
-                        }
+                        }.takeUnless { it.isNullOrBlank() } ?: pageImage
 
-                        // 2) Pre-warm the color scheme BEFORE emitting isLoading = false.
-                        //    getOrGenerateColorScheme checks the in-memory LRU first (≈0 ms if cached),
-                        //    then the DB cache (fast), and only generates from scratch ~on first visit.
-                        //    Either way, the scheme is ready before the screen first renders.
+                        // The colors are ready before the page shows, so it does not flash in other ones.
                         val newScheme = if (!effectiveUrl.isNullOrBlank()) {
                             try {
                                 themeStateHolder.getOrGenerateColorScheme(effectiveUrl)
+                            } catch (e: CancellationException) {
+                                throw e
                             } catch (e: Exception) {
                                 Log.w("ArtistDebug", "Color scheme pre-warm failed: ${e.message}")
                                 null
                             }
                         } else null
 
-                        // 3) Atomically publish state + pre-warmed color scheme.
-                        //    Both flows update before the Compose frame runs, so no intermediate null frame.
                         _artistColorScheme.value = newScheme
                         _uiState.value = ArtistDetailUiState(
                             artist = artist.copy(
                                 imageUrl = if (artist.customImageUri.isNullOrBlank()) effectiveUrl else artist.imageUrl
                             ),
-                            songs = orderedSongs,
+                            songs = allSongs,
                             albumSections = albumSections,
+                            page = page,
+                            topSongs = remote.songs,
+                            isPageLoading = remote.isLoading,
                             effectiveImageUrl = effectiveUrl,
                             isLoading = false
                         )
                     }
 
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -179,26 +191,46 @@ class ArtistDetailViewModel @Inject constructor(
         }
     }
 
-    /** What is saved shows at once; the artist's YouTube page then replaces it. */
-    private fun youTubeArtist(id: Long, saved: Pair<Artist?, List<Song>>): Flow<Pair<Artist?, List<Song>>> = flow {
-        val (artist, songs) = saved
-        val hasSaved = artist != null && songs.isNotEmpty()
-        if (hasSaved) emit(saved)
+    private data class Remote(
+        val isLoading: Boolean,
+        val page: YouTubeRepository.ArtistPage? = null,
+        val songs: List<Song> = emptyList(),
+        val error: Exception? = null,
+    )
+
+    /** What is saved shows at once; the artist's YouTube page is added when it is there. */
+    private fun pageOf(id: Long, saved: Flow<Pair<Artist?, List<Song>>>): Flow<Remote> = flow {
+        emit(Remote(isLoading = true))
+        val name = saved.first().first?.name
+        if (name != null && name.lowercase() in NOT_A_NAME) {
+            emit(Remote(isLoading = false))
+            return@flow
+        }
         val page = try {
-            youTubeRepository.artistPage(id, artist?.name)
+            youTubeRepository.artistPage(id, name)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (hasSaved) return@flow
+            Log.w("ArtistDebug", "The artist's page could not be loaded: ${e.message}")
+            emit(Remote(isLoading = false, error = e))
+            return@flow
+        }
+        emit(Remote(isLoading = false, page = page, songs = page?.topSongs.orEmpty()))
+        if (page == null) return@flow
+        try {
+            emit(Remote(isLoading = false, page = page, songs = youTubeRepository.allSongs(page)))
+        } catch (e: CancellationException) {
             throw e
+        } catch (e: Exception) {
+            Log.w("ArtistDebug", "Only the top songs could be loaded: ${e.message}")
         }
-        when {
-            page != null -> {
-                val listed = page.songs.mapTo(HashSet()) { it.id }
-                emit((artist ?: page.artist) to page.songs + songs.filterNot { it.id in listed })
-            }
-            !hasSaved -> emit(artist to songs)
-        }
+    }
+
+    /** Where a card of the page leads; null for a playlist, which has no page of its own. */
+    suspend fun routeOf(collection: YouTubeCollection): String? {
+        val id = youTubeRepository.pageIdFor(collection) ?: return null
+        return if (collection.kind == YouTubeCollection.Kind.ARTIST) Screen.ArtistDetail.createRoute(id)
+        else Screen.AlbumDetail.createRoute(id)
     }
 
     /**
@@ -302,7 +334,9 @@ private val songDisplayComparator = compareBy<Song> { it.discNumber ?: 1 }
     .thenBy { if (it.trackNumber > 0) it.trackNumber else Int.MAX_VALUE }
     .thenBy { it.title.lowercase() }
 
-private fun buildAlbumSections(songs: List<Song>): List<ArtistAlbumSection> {
+private val NOT_A_NAME = setOf("", "<unknown>", "unknown", "unknown artist", "youtube music", "various artists")
+
+private fun buildAlbumSections(songs: List<Song>, withoutAlbum: String): List<ArtistAlbumSection> {
     if (songs.isEmpty()) return emptyList()
 
     val sections = songs
@@ -313,7 +347,7 @@ private fun buildAlbumSections(songs: List<Song>): List<ArtistAlbumSection> {
             val albumArtUri = albumSongs.firstNotNullOfOrNull { it.albumArtUriString }
             ArtistAlbumSection(
                 albumId = key.first,
-                title = (key.second.takeIf { it.isNotBlank() } ?: "Unknown Album"),
+                title = if (key.first == YouTubeRepository.UNKNOWN_ALBUM_ID || key.second.isBlank()) withoutAlbum else key.second,
                 year = albumYear,
                 albumArtUriString = albumArtUri,
                 songs = sortedSongs

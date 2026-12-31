@@ -117,21 +117,86 @@ class YouTubeRepository @Inject constructor(
         }.distinctBy { it.id }
     }
 
-    data class ArtistPage(val artist: Artist, val songs: List<Song>)
+    data class ArtistPage(
+        val artist: Artist,
+        val about: String?,
+        val audience: String?,
+        val subscribers: String?,
+        val topSongs: List<Song>,
+        val shelves: List<ArtistShelf>,
+        internal val allSongsId: String?,
+    )
+
+    /** Either albums, playlists and artists, or videos. */
+    data class ArtistShelf(val title: String, val collections: List<YouTubeCollection>, val videos: List<Song>)
+
     data class AlbumPage(val album: Album, val songs: List<Song>)
 
     /**
-     * The songs of the artist behind a made-up id. Null when YouTube has no such artist;
-     * throws when it cannot be reached. [knownName] is the name in the library, if any.
+     * The page of an artist, found by the page id when it is known and else by the exact name, so
+     * it also works for artists in the library. Null when YouTube has no such artist; throws when
+     * it cannot be reached. [knownName] is the name in the library, if any.
      */
     suspend fun artistPage(id: Long, knownName: String?): ArtistPage? {
-        val page = catalog.page(id)
-        val name = page?.name ?: knownName ?: catalog.artistName(id) ?: return null
-        val browseId = page?.browseId ?: innerTube.search(name, YouTubeSearchCategory.ARTISTS).collections
+        val known = catalog.page(id)
+        val name = known?.name ?: knownName ?: catalog.artistName(id) ?: return null
+        val browseId = known?.browseId ?: innerTube.search(name, YouTubeSearchCategory.ARTISTS).collections
             .firstOrNull { it.title.equals(name, ignoreCase = true) }?.browseId ?: return null
-        val songs = innerTube.fetchCollectionSongs(browseId).map(::toSong).distinctBy { it.id }
-        if (songs.isEmpty()) return null
-        return ArtistPage(Artist(id = id, name = name, songCount = songs.size), songs)
+        val page = innerTube.fetchArtist(browseId) ?: return null
+        return ArtistPage(
+            artist = Artist(id = id, name = name, songCount = 0, imageUrl = page.artworkUrl),
+            about = page.about,
+            audience = page.audience,
+            subscribers = page.subscribers,
+            topSongs = page.topTracks.map(::toSong),
+            shelves = page.shelves.map { shelf -> ArtistShelf(shelf.title, shelf.collections, shelf.videos.map(::toSong)) },
+            allSongsId = page.allSongsId,
+        )
+    }
+
+    /** Everything the artist's page lists as a song, most played first. */
+    suspend fun allSongs(page: ArtistPage): List<Song> =
+        page.allSongsId?.let { innerTube.fetchPlaylistSongs(it, maxTracks = 1_000) }.orEmpty()
+            .map(::toSong).distinctBy { it.id }.ifEmpty { page.topSongs }
+
+    /** The app's id of an album or artist, by which its page can then be opened. Null for a playlist. */
+    suspend fun pageIdFor(collection: YouTubeCollection): Long? {
+        val id = when (collection.kind) {
+            YouTubeCollection.Kind.ARTIST -> artistIdFor(collection.title)
+            YouTubeCollection.Kind.ALBUM -> albumIdFor(collection.browseId)
+            YouTubeCollection.Kind.PLAYLIST -> return null
+        }
+        catalog.rememberPage(
+            YouTubeEntityRow(id, collection.title, collection.browseId, collection.artistName, collection.artworkUrl)
+        )
+        return id
+    }
+
+    /**
+     * The album of a song that came without one, as videos and many search results do. When
+     * there is none to be found the song stands alone, like a single.
+     */
+    suspend fun albumOf(song: Song): AlbumPage {
+        try {
+            val listed = innerTube.search("${song.title} ${song.displayArtist}", YouTubeSearchCategory.SONGS).tracks
+                .filter { it.albumBrowseId != null && SongLinkResolver.sameArtist(it.artist, song.displayArtist) }
+            val match = SongLinkResolver.bestMatch(song.title, song.displayArtist, song.duration, listed)
+            if (match != null) albumPage(toSong(match).albumId, match.album, match.artist)?.let { return it }
+        } catch (e: java.io.IOException) {
+            timber.log.Timber.w(e, "Could not look for the album of a song")
+        }
+        return AlbumPage(
+            Album(
+                id = UNKNOWN_ALBUM_ID,
+                title = song.title,
+                artist = song.displayArtist,
+                year = song.year,
+                dateAdded = song.dateAdded,
+                albumArtUriString = song.albumArtUriString,
+                songCount = 1,
+            ),
+            listOf(song),
+        )
     }
 
     /** Same contract as [artistPage]. */
@@ -213,7 +278,7 @@ class YouTubeRepository @Inject constructor(
 
     fun toSong(track: YouTubeTrack): Song {
         val artistName = track.artist.ifBlank { "YouTube Music" }
-        val albumName = track.album?.takeIf { it.isNotBlank() } ?: "YouTube Music"
+        val albumName = track.album?.takeIf { it.isNotBlank() } ?: UNKNOWN_ALBUM
         val artistId = artistIdFor(artistName)
         // Many albums share a title ("Greatest Hits"), so the page id decides when it is known.
         val albumId = albumIdFor(track.albumBrowseId ?: albumName.lowercase())
@@ -269,6 +334,11 @@ class YouTubeRepository @Inject constructor(
         private const val YOUTUBE_SONG_ID_OFFSET = 15_000_000_000_000L
         private const val YOUTUBE_ALBUM_ID_OFFSET = 16_000_000_000_000L
         private const val YOUTUBE_ARTIST_ID_OFFSET = 17_000_000_000_000L
+
+        private const val UNKNOWN_ALBUM = "YouTube Music"
+
+        /** Shared by all songs whose album YouTube does not name. It is not an album to open or list. */
+        val UNKNOWN_ALBUM_ID: Long = albumIdFor(UNKNOWN_ALBUM.lowercase())
 
         fun songIdFor(videoId: String): Long =
             -(YOUTUBE_SONG_ID_OFFSET + stableHash(videoId))

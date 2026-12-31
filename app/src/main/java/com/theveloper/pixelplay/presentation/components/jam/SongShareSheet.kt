@@ -19,7 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -50,6 +49,8 @@ import com.theveloper.pixelplay.presentation.components.links.NfcWriteButton
 fun SongShareSheet(
     song: Song,
     onDismiss: () -> Unit,
+    /** Finds the exact link of a song that is a file. Without it, such a song is copied as a search. */
+    onCopyLink: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -150,21 +151,6 @@ fun SongShareSheet(
             // A file on this phone cannot be opened on another one, but the song can be searched there.
             NfcWriteButton(appLink, tapLink = appLink.takeIf { youtubeUrl != null }, tapWebLink = shareUrl)
 
-            FilledTonalButton(
-                onClick = { shareText(shareUrl) },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (youtubeUrl != null) {
-                        stringResource(R.string.share_youtube_link)
-                    } else {
-                        stringResource(R.string.share_search_link)
-                    }
-                )
-            }
-
             if (appLink != null && youtubeUrl != null) {
                 Button(
                     onClick = {
@@ -196,8 +182,11 @@ fun SongShareSheet(
                 Text(stringResource(R.string.share_open_in_spotify))
             }
 
-            OutlinedButton(
-                onClick = { copy(shareUrl) },
+            FilledTonalButton(
+                onClick = {
+                    if (onCopyLink != null) onCopyLink() else copy(shareUrl)
+                    onDismiss()
+                },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))

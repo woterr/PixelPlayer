@@ -81,6 +81,13 @@ import com.theveloper.pixelplay.presentation.components.SmartImage
 import com.theveloper.pixelplay.presentation.components.SongInfoBottomSheet
 import com.theveloper.pixelplay.presentation.components.resolveNavBarOccupiedHeight
 import com.theveloper.pixelplay.presentation.navigation.Screen
+import com.theveloper.pixelplay.data.youtube.YouTubeCollection
+import com.theveloper.pixelplay.presentation.screens.artist.ArtistPageActions
+import com.theveloper.pixelplay.presentation.screens.artist.ArtistPageLoading
+import com.theveloper.pixelplay.presentation.screens.artist.ArtistSectionTitle
+import com.theveloper.pixelplay.presentation.screens.artist.artistPageSections
+import com.theveloper.pixelplay.presentation.screens.search.components.YouTubeCollectionSheet
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.theveloper.pixelplay.presentation.viewmodel.ArtistDetailViewModel
 import com.theveloper.pixelplay.presentation.viewmodel.ArtistAlbumSection
 import com.theveloper.pixelplay.presentation.viewmodel.PlayerViewModel
@@ -133,6 +140,8 @@ fun ArtistDetailScreen(
     val systemNavBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomBarHeightDp = resolveNavBarOccupiedHeight(systemNavBarInset, navBarCompactMode)
     var showPlaylistBottomSheet by remember { mutableStateOf(false) }
+    var showAllSongs by rememberSaveable { mutableStateOf(false) }
+    var openPlaylist by remember { mutableStateOf<YouTubeCollection?>(null) }
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
@@ -294,6 +303,20 @@ fun ArtistDetailScreen(
                         }
                     }
 
+                    val pageActions = ArtistPageActions(
+                        onPlay = { song, queue -> playerViewModel.showAndPlaySong(song, queue, artist.name) },
+                        onSongOptions = { song ->
+                            playerViewModel.selectSongForInfo(song)
+                            showSongInfoBottomSheet = true
+                        },
+                        onOpen = { collection ->
+                            coroutineScope.launch {
+                                val route = viewModel.routeOf(collection)
+                                if (route == null) openPlaylist = collection else navController.navigateSafely(route)
+                            }
+                        },
+                    )
+
                     LazyColumn(
                         state = lazyListState,
                         modifier = Modifier
@@ -310,6 +333,25 @@ fun ArtistDetailScreen(
                             bottom = MiniPlayerHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 8.dp
                         )
                     ) {
+                        uiState.page?.let { page ->
+                            artistPageSections(
+                                page = page,
+                                topSongs = uiState.topSongs,
+                                showAllSongs = showAllSongs,
+                                onShowAllSongs = { showAllSongs = true },
+                                currentSongId = stablePlayerState.currentSong?.id,
+                                isPlaying = stablePlayerState.isPlaying,
+                                actions = pageActions,
+                            )
+                        }
+                        if (uiState.isPageLoading) {
+                            item(key = "artist_page_loading", contentType = "artist_loading") { ArtistPageLoading() }
+                        }
+                        if (uiState.page != null && albumSections.isNotEmpty()) {
+                            item(key = "artist_library_title", contentType = "artist_title") {
+                                ArtistSectionTitle(stringResource(R.string.artist_in_library))
+                            }
+                        }
                         albumSections.forEachIndexed { index, section ->
                             if (section.songs.isEmpty()) return@forEachIndexed
 
@@ -457,6 +499,22 @@ fun ArtistDetailScreen(
         }
     } // End Surface
 
+    openPlaylist?.let { collection ->
+        YouTubeCollectionSheet(
+            collection = collection,
+            currentSongId = stablePlayerState.currentSong?.id,
+            isPlaying = stablePlayerState.isPlaying,
+            loadSongs = playerViewModel::songsOf,
+            onPlay = { songs, start -> playerViewModel.showAndPlaySong(start, songs, collection.title) },
+            onShuffle = { songs -> playerViewModel.playSongsShuffled(songs, collection.title) },
+            onSongOptions = { song ->
+                playerViewModel.selectSongForInfo(song)
+                showSongInfoBottomSheet = true
+            },
+            onDismiss = { openPlaylist = null },
+        )
+    }
+
     // Bottom sheets inherit the artist's dynamic color palette — same approach as AlbumDetailScreen
     if (showSongInfoBottomSheet && selectedSongForInfo != null) {
         val currentSong = selectedSongForInfo
@@ -492,7 +550,7 @@ fun ArtistDetailScreen(
                 onDeleteFromDevice = playerViewModel::deleteFromDevice,
                 onNavigateToAlbum = {
                     navController.navigateSafelyReplacing(
-                        route = Screen.AlbumDetail.createRoute(currentSong.albumId),
+                        route = Screen.AlbumDetail.createRoute(currentSong),
                         patternToPop = Screen.AlbumDetail.route
                     )
                     showSongInfoBottomSheet = false

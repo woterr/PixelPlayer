@@ -479,7 +479,7 @@ fun HomeScreen(
                             },
                             onNavigateToAlbum = { song ->
                                 navController.navigateSafelyReplacing(
-                                    route = Screen.AlbumDetail.createRoute(song.albumId),
+                                    route = Screen.AlbumDetail.createRoute(song),
                                     patternToPop = Screen.AlbumDetail.route
                                 )
                             },

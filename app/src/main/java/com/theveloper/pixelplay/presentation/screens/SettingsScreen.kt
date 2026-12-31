@@ -253,7 +253,7 @@ fun SettingsScreen(
                             shape = shapeFor(itemIndex),
                             isNew = when (category) {
                                 SettingsCategory.APPEARANCE -> seen.hasNew(NewSettings.APPEARANCE)
-                                SettingsCategory.YOUTUBE -> seen.hasNew(NewSettings.YOUTUBE_SYNC)
+                                SettingsCategory.YOUTUBE -> seen.hasNew(NewSettings.YOUTUBE_SYNC) || seen.hasNew(NewSettings.YOUTUBE_LINKS)
                                 else -> false
                             }
                         )

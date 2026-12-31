@@ -7,7 +7,9 @@ import androidx.annotation.OptIn
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.util.lerp
 import androidx.media3.common.util.UnstableApi
@@ -30,6 +32,7 @@ internal fun PlayerSheetPredictiveBackHandler(
     registrationKey: Any?
 ) {
     val scope = rememberCoroutineScope()
+    val latestCollapsedY by rememberUpdatedState(sheetCollapsedTargetY)
     key(registrationKey) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             PredictiveBackHandler(enabled = enabled) { progressFlow ->
@@ -50,6 +53,12 @@ internal fun PlayerSheetPredictiveBackHandler(
                         playerViewModel.collapsePlayerSheet()
                         playerViewModel.updatePredictiveBackCollapseFraction(0f)
                         onSwipeEdgeChanged(null)
+                        // The change of state starts this too, but there is none when it was closing already.
+                        sheetMotionController.animateTo(
+                            targetExpanded = false,
+                            canExpand = true,
+                            collapsedY = latestCollapsedY,
+                        )
                     }
                 } catch (_: CancellationException) {
                     scope.launch {

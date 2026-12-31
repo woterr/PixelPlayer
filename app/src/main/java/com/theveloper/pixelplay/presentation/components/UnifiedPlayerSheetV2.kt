@@ -325,12 +325,6 @@ fun UnifiedPlayerSheetV2(
         )
     }
 
-    LaunchedEffect(sheetCollapsedTargetY, sheetMotionController) {
-        // Keep the mini player anchored to the latest collapsed target whenever
-        // the navbar height/visibility changes under it.
-        sheetMotionController.syncToExpansion(sheetCollapsedTargetY)
-    }
-
     var previousSheetState by remember { mutableStateOf(currentSheetContentState) }
     LaunchedEffect(showPlayerContentArea, currentSheetContentState) {
         val targetExpanded = showPlayerContentArea && currentSheetContentState == PlayerSheetState.EXPANDED
@@ -435,6 +429,17 @@ fun UnifiedPlayerSheetV2(
         showPlayerContentArea = showPlayerContentArea,
         currentSheetContentState = currentSheetContentState
     )
+    LaunchedEffect(sheetCollapsedTargetY, sheetMotionController) {
+        // In the outer scope: a next change of the target must find this one still running.
+        scope.launch {
+            sheetMotionController.followCollapsedY(
+                isDragging = sheetBackAndDragState.isDragging,
+                targetExpanded = playerViewModel.sheetState.value == PlayerSheetState.EXPANDED,
+                canExpand = showPlayerContentArea,
+                collapsedY = sheetCollapsedTargetY,
+            )
+        }
+    }
     val canHandlePlayerBack by remember(
         sheetBackAndDragState.predictiveBackEnabled,
         showQueueSheet,
@@ -770,6 +775,7 @@ fun UnifiedPlayerSheetV2(
                             currentHorizontalPaddingStartPxProvider = currentHorizontalPaddingStartPxProvider,
                             currentHorizontalPaddingEndPxProvider = currentHorizontalPaddingEndPxProvider,
                             onShowQueueClicked = sheetActionHandlers.openQueueSheet,
+                            onShowSongOptions = sheetActionHandlers.onSelectedSongForInfoChange,
                             onQueueDragStart = sheetActionHandlers.beginQueueDrag,
                             onQueueDrag = sheetActionHandlers.dragQueueBy,
                             onQueueRelease = sheetActionHandlers.endQueueDrag,

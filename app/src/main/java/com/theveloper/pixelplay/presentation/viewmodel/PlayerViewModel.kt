@@ -708,7 +708,7 @@ class PlayerViewModel @Inject constructor(
     // Owned by SongRemovalStateHolder (the only producer/consumer); re-exposed here for the UI.
     val deletePermissionRequest: SharedFlow<android.content.IntentSender> = songRemovalStateHolder.deletePermissionRequest
 
-    private val _albumNavigationRequests = MutableSharedFlow<Long>(extraBufferCapacity = 1)
+    private val _albumNavigationRequests = MutableSharedFlow<Song>(extraBufferCapacity = 1)
     val albumNavigationRequests = _albumNavigationRequests.asSharedFlow()
     private val _artistNavigationRequests = MutableSharedFlow<Long>(extraBufferCapacity = 1)
     val artistNavigationRequests = _artistNavigationRequests.asSharedFlow()
@@ -2280,7 +2280,8 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    fun triggerAlbumNavigationFromPlayer(albumId: Long) {
+    fun triggerAlbumNavigationFromPlayer(song: Song) {
+        val albumId = song.albumId
         if (albumId == -1L) {
             Log.d("AlbumDebug", "triggerAlbumNavigationFromPlayer ignored invalid albumId=$albumId")
             return
@@ -2306,7 +2307,7 @@ class PlayerViewModel @Inject constructor(
                 awaitPlayerCollapse()
             }
 
-            _albumNavigationRequests.emit(albumId)
+            _albumNavigationRequests.emit(song)
         }
     }
 

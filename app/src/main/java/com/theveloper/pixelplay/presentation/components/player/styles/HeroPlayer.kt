@@ -89,7 +89,7 @@ internal fun HeroPlayer(model: StyledPlayerModel, actions: StyledPlayerActions, 
                 LyricsButton(actions, ToggleColors(glass, ink, glass, ink), 44.dp)
                 HapticsButton(model, actions, glass, ink, scheme.primary, scheme.onPrimary)
                 CastButton(model, actions, glass, ink, scheme.primary, scheme.onPrimary)
-                CopyLinkButton(actions, glass, ink)
+                SongOptionsButton(actions, glass, ink)
             }
             Row(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 4.dp),

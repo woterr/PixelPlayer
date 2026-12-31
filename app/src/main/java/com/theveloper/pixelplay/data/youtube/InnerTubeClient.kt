@@ -214,28 +214,35 @@ class InnerTubeClient @Inject constructor(
      */
     suspend fun fetchCollectionSongs(browseId: String, maxTracks: Int = 1_000): List<YouTubeTrack> {
         if (!browseId.startsWith("UC")) return fetchPlaylistSongs(browseId, maxTracks)
-        val topSongsId = withContext(Dispatchers.IO) {
-            val config = getWebConfig()
-            val root = post(
-                url = "$MUSIC_API/browse?key=${config.apiKey}&prettyPrint=false",
-                body = buildJsonObject {
-                    put("context", context("WEB_REMIX", config.clientVersion, config.visitorData, authenticated = false))
-                    put("browseId", browseId)
-                },
-                clientName = "WEB_REMIX",
-                clientVersion = config.clientVersion,
-                visitorData = config.visitorData,
-                callTimeoutMs = 12_000L,
-            )
-            val shelves = mutableListOf<JsonObject>()
-            collectObjects(root, "musicShelfRenderer", shelves)
-            shelves.firstNotNullOfOrNull { shelf ->
-                shelf.obj("title")?.array("runs")?.firstOrNull()
-                    ?.obj("navigationEndpoint")?.obj("browseEndpoint")?.string("browseId")
-            }
-        }
+        val topSongsId = topSongsId(browseArtist(browseId))
         return topSongsId?.let { fetchPlaylistSongs(it, maxTracks) }.orEmpty()
             .ifEmpty { fetchPlaylistSongs(browseId, maxTracks) }
+    }
+
+    /** Null when the page is not that of an artist. */
+    suspend fun fetchArtist(browseId: String): YouTubeArtistPage? = parseArtist(browseArtist(browseId))
+
+    private suspend fun browseArtist(browseId: String): JsonObject = withContext(Dispatchers.IO) {
+        val config = getWebConfig()
+        post(
+            url = "$MUSIC_API/browse?key=${config.apiKey}&prettyPrint=false",
+            body = buildJsonObject {
+                put("context", context("WEB_REMIX", config.clientVersion, config.visitorData, authenticated = false))
+                put("browseId", browseId)
+            },
+            clientName = "WEB_REMIX",
+            clientVersion = config.clientVersion,
+            visitorData = config.visitorData,
+            callTimeoutMs = 12_000L,
+        )
+    }
+
+    private fun topSongsId(root: JsonObject): String? {
+        val shelves = mutableListOf<JsonObject>().also { collectObjects(root, "musicShelfRenderer", it) }
+        return shelves.firstNotNullOfOrNull { shelf ->
+            shelf.obj("title")?.array("runs")?.firstOrNull()
+                ?.obj("navigationEndpoint")?.obj("browseEndpoint")?.string("browseId")
+        }
     }
 
     /**
@@ -594,6 +601,40 @@ class InnerTubeClient @Inject constructor(
                 ?.obj("musicThumbnailRenderer")?.obj("thumbnail"))
                 ?.array("thumbnails")?.lastOrNull()?.string("url"),
             kind = kind,
+        )
+    }
+
+    internal fun parseArtist(root: JsonObject): YouTubeArtistPage? {
+        val header = root.obj("header")?.let { it.obj("musicImmersiveHeaderRenderer") ?: it.obj("musicVisualHeaderRenderer") }
+            ?: return null
+        val subscribe = header.obj("subscriptionButton")?.obj("subscribeButtonRenderer")
+        val about = mutableListOf<JsonObject>().also { collectObjects(root, "musicDescriptionShelfRenderer", it) }
+            .firstNotNullOfOrNull { it.obj("description")?.runsText() }
+        val topSongs = mutableListOf<JsonObject>().also { collectObjects(root, "musicShelfRenderer", it) }
+        val carousels = mutableListOf<JsonObject>().also { collectObjects(root, "musicCarouselShelfRenderer", it) }
+        return YouTubeArtistPage(
+            name = header.obj("title")?.runsText() ?: return null,
+            about = about ?: header.obj("description")?.runsText(),
+            audience = header.obj("monthlyListenerCount")?.runsText(),
+            subscribers = (subscribe?.obj("longSubscriberCountText") ?: subscribe?.obj("subscriberCountText"))?.runsText(),
+            artworkUrl = (header.obj("thumbnail") ?: header.obj("foregroundThumbnail"))
+                ?.obj("musicThumbnailRenderer")?.obj("thumbnail")?.array("thumbnails")?.lastOrNull()?.string("url")
+                ?.replace(Regex("=w\\d+-h\\d+"), "=w1080-h810"),
+            topTracks = topSongs.firstOrNull()?.let(::parseSongRows).orEmpty(),
+            allSongsId = topSongsId(root),
+            shelves = carousels.mapNotNull { carousel ->
+                val title = carousel.obj("header")?.obj("musicCarouselShelfBasicHeaderRenderer")?.obj("title")?.runsText()
+                    ?: return@mapNotNull null
+                val cards = carousel.array("contents").orEmpty().mapNotNull { it.obj("musicTwoRowItemRenderer") }
+                val collections = cards.mapNotNull { card ->
+                    val name = card.obj("title") ?: return@mapNotNull null
+                    parseCollection(card, name, card.obj("subtitle"), card.obj("navigationEndpoint"))
+                }
+                // A card that opens a page may also have a play button, which does not make it a video.
+                val videos = if (collections.isEmpty()) cards.filter { it.obj("navigationEndpoint")?.obj("watchEndpoint") != null }.mapNotNull(::parseTwoRowSong) else emptyList()
+                YouTubeArtistPage.Shelf(title, collections.distinctBy { it.browseId }, videos.distinctBy { it.videoId })
+                    .takeIf { collections.isNotEmpty() || videos.isNotEmpty() }
+            },
         )
     }
 

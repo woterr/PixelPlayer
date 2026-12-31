@@ -44,6 +44,8 @@ class SongLinkResolver @Inject constructor(
         private fun overlaps(a: String, b: String): Boolean =
             a.isNotEmpty() && b.isNotEmpty() && (a in b || b in a)
 
+        fun sameArtist(a: String, b: String): Boolean = overlaps(normalize(a), normalize(b))
+
         /** The title must match, plus either the artist or the length. */
         fun bestMatch(
             title: String,

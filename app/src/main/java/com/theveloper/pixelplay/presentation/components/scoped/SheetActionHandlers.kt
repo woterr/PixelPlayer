@@ -84,7 +84,7 @@ internal fun rememberSheetActionHandlers(
             sheetModalOverlayControllerState.value.updateSelectedSongForInfo(null)
             if (song.albumId != -1L) {
                 navController.navigateSafelyReplacing(
-                    route = Screen.AlbumDetail.createRoute(song.albumId),
+                    route = Screen.AlbumDetail.createRoute(song),
                     patternToPop = Screen.AlbumDetail.route
                 )
             }

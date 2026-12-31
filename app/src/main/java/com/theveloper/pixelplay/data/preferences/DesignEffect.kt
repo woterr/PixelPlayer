@@ -56,6 +56,7 @@ object NewSettings {
     const val AUTOMATION = "automation"
     const val GLANCE = "music_glance"
     const val YOUTUBE_SYNC = "youtube_sync"
+    const val YOUTUBE_LINKS = "youtube_links"
     const val PLAYLIST_IMPORT = "playlist_import"
 
     val EFFECTS: Set<String> = DesignEffect.entries.mapTo(mutableSetOf()) { it.id }

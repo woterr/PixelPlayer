@@ -26,7 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **What's this song?** A button on Search that opens Google's sound search or Shazam.
 - **Player Styles (Koda port):** Editorial, Gesture, Canvas, Bento, Sticker, Morph, Dial and Hero next to the Classic player. Pick one in Settings → Now Playing, or by holding the cover in any of the new styles.
 - **Spin (Koda port):** A spinning cover drum, opened from the dice button on Home, that picks what plays next.
-- **Copy Link:** A player button that copies the song's YouTube Music link. Local files are matched by title, artist and length.
+- **Song options in the player:** A ⋮ button for playlists, queue, download, album, artist, ringtone, delete and details.
+- **Copy link:** The share sheet copies the song's YouTube Music link. Local files are matched by title, artist and length.
+- **Artist pages:** Photo, story, monthly listeners, top songs, albums, singles, videos and similar artists from YouTube Music, above what is in the library.
+- **YouTube links:** Settings → YouTube shows whether YouTube Music links open in PixelPlayer and leads to Android's switch for it.
 - **Search:** YouTube Music albums, artists and playlists with their songs, live suggestions, recent searches that can be deleted, and a notice with a retry when YouTube Music cannot be reached.
 - **Pixel Jam (foundation):** Firebase-backed listening rooms with 6-character codes, collaborative/host-only modes, queue and participant state, server-clock playback sync, shared synced lyrics, and a Start Jam action in the queue toolbar.
 - **Jam sharing:** `pixelplay://jam` and `pixelplay://track` deep links, pixel-style QR codes, and a song share sheet that shares the YouTube link plus a PixelPlayer QR.
@@ -46,6 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **InnerTube Client:** Extended with charts, history, song radio, playlist paging, home-mix summaries and anonymous fallback pools.
 
 ### Fixed
+- Tapping the cover of a YouTube song without a known album opened one page with all such songs. Its real album is looked up now.
+- The player could stay half open after swiping back.
 - **Share sheet:** Opens at once. Its QR code was drawn as up to 100,000 pieces in every frame, which froze the app for seconds, and NFC calls no longer hold up the screen.
 - **NFC links:** Links from tags and other phones open again on Android 17, which only hands them to protected screens.
 - **Tap to share:** Google's own exchange between phones no longer answers in place of the app.

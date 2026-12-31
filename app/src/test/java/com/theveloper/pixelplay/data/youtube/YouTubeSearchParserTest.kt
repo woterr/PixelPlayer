@@ -51,6 +51,36 @@ class YouTubeSearchParserTest {
     }
 
     @Test
+    fun `an artist page has its facts, songs and shelves`() {
+        fun card(title: String, subtitle: String, link: String) =
+            """{"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"$title"}]},"subtitle":{"runs":[{"text":"$subtitle"}]},$link}}"""
+        fun shelf(title: String, vararg cards: String) = """{"musicCarouselShelfRenderer":{"header":
+            {"musicCarouselShelfBasicHeaderRenderer":{"title":{"runs":[{"text":"$title"}]}}},"contents":[${cards.joinToString(",")}]}}"""
+        val page = client.parseArtist(
+            Json.parseToJsonElement(
+                """{"header":{"musicImmersiveHeaderRenderer":{"title":{"runs":[{"text":"Sabrina Carpenter"}]},
+                "monthlyListenerCount":{"runs":[{"text":"206M monthly audience"}]},
+                "thumbnail":{"musicThumbnailRenderer":{"thumbnail":{"thumbnails":[{"url":"https://x/a=w816-h340-p-l90-rj"}]}}}}},
+                "contents":[{"musicShelfRenderer":{"title":{"runs":[{"text":"Top songs","navigationEndpoint":{"browseEndpoint":{"browseId":"VLOLAK"}}}]},
+                "contents":[${row("Espresso", sabrina, """"playlistItemData":{"videoId":"abcdefghijk"}""")}]}},
+                ${shelf("Albums", card("Short n' Sweet", "2024", browse("MPREb_1", "ALBUM")))},
+                ${shelf("Videos", card("Espresso", "2B views", """"navigationEndpoint":{"watchEndpoint":{"videoId":"abcdefghijk"}}"""))},
+                ${shelf("Podcasts", card("Talk", "", browse("MPSP1", "PODCAST_SHOW_DETAIL_PAGE")))},
+                {"musicDescriptionShelfRenderer":{"description":{"runs":[{"text":"A singer."}]}}}]}"""
+            ).jsonObject
+        )!!
+        assertThat(page.name).isEqualTo("Sabrina Carpenter")
+        assertThat(page.about).isEqualTo("A singer.")
+        assertThat(page.audience).isEqualTo("206M monthly audience")
+        assertThat(page.artworkUrl).isEqualTo("https://x/a=w1080-h810-p-l90-rj")
+        assertThat(page.topTracks.map { it.title }).containsExactly("Espresso")
+        assertThat(page.allSongsId).isEqualTo("VLOLAK")
+        assertThat(page.shelves.map { it.title }).containsExactly("Albums", "Videos").inOrder()
+        assertThat(page.shelves[0].collections.single().browseId).isEqualTo("MPREb_1")
+        assertThat(page.shelves[1].videos.single().videoId).isEqualTo("abcdefghijk")
+    }
+
+    @Test
     fun `featured playlists must share a real word with the query`() {
         assertThat(client.sharesWord("short n sweet", "Bollywood Romantic Moments")).isFalse()
         assertThat(client.sharesWord("short n sweet", "Rock N Roll")).isFalse()

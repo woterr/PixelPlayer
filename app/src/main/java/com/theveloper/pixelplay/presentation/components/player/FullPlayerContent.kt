@@ -238,6 +238,7 @@ fun FullPlayerContent(
     onPrevious: () -> Unit,
     onCollapse: () -> Unit,
     onShowQueueClicked: () -> Unit,
+    onShowSongOptions: (Song) -> Unit,
     onQueueDragStart: () -> Unit,
     onQueueDrag: (Float) -> Unit,
     onQueueRelease: (Float, Float) -> Unit,
@@ -543,7 +544,7 @@ fun FullPlayerContent(
             requestedScrollIndex = pendingCarouselIndex,
             onSongSelected = onAlbumSongSelected,
             onAlbumClick = { albumSong ->
-                playerViewModel.triggerAlbumNavigationFromPlayer(albumSong.albumId)
+                playerViewModel.triggerAlbumNavigationFromPlayer(albumSong)
             },
             modifier = modifier
         )
@@ -748,10 +749,10 @@ fun FullPlayerContent(
                     onShuffle = onShuffleToggle,
                     onRepeat = onRepeatToggle,
                     onFavorite = onFavoriteToggle,
-                    onAlbum = { playerViewModel.triggerAlbumNavigationFromPlayer(song.albumId) },
+                    onAlbum = { playerViewModel.triggerAlbumNavigationFromPlayer(song) },
                     onArtist = onSongMetadataArtistClick,
-                    onCopyLink = { playerViewModel.copyShareLink(song) },
                     onShare = { showShareSheet = true },
+                    onSongOptions = { onShowSongOptions(song) },
                     onHaptics = onHapticsToggle,
                     onHapticsSheet = { showHapticsSheet = true },
                     onPickStyle = { showStylePicker = true },
@@ -980,18 +981,17 @@ fun FullPlayerContent(
                                 }
                             }
 
-                            // Copy the YouTube Music link
                             Box(
                                 modifier = Modifier
                                     .size(height = 42.dp, width = 46.dp)
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(playerOnAccentColor.copy(alpha = 0.7f))
-                                    .clickable { playerViewModel.copyShareLink(song) },
+                                    .clickable { onShowSongOptions(song) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = androidx.compose.material.icons.Icons.Rounded.Link,
-                                    contentDescription = stringResource(R.string.player_action_copy_link),
+                                    painter = painterResource(R.drawable.rounded_more_vert_24),
+                                    contentDescription = stringResource(R.string.song_info_player_open),
                                     tint = playerAccentColor
                                 )
                             }
@@ -1123,7 +1123,11 @@ fun FullPlayerContent(
     }
 
     if (showShareSheet) {
-        SongShareSheet(song = song, onDismiss = { showShareSheet = false })
+        SongShareSheet(
+            song = song,
+            onDismiss = { showShareSheet = false },
+            onCopyLink = { playerViewModel.copyShareLink(song) },
+        )
     }
 
     if (showStylePicker) {

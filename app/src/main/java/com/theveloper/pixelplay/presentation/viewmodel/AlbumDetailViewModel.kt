@@ -50,12 +50,26 @@ class AlbumDetailViewModel @Inject constructor(
             val albumId = albumIdString.toLongOrNull()
             if (albumId != null) {
                 TappedAlbum.take(albumId)?.let { tapped -> _uiState.value = AlbumDetailUiState(album = tapped, isLoading = true) }
-                loadAlbumData(albumId)
+                val songId: String? = savedStateHandle["songId"]
+                if (albumId == YouTubeRepository.UNKNOWN_ALBUM_ID && songId != null) loadAlbumOf(songId) else loadAlbumData(albumId)
             } else {
                 _uiState.update { it.copy(error = context.getString(R.string.album_detail_invalid_id), isLoading = false) }
             }
         } else {
             _uiState.update { it.copy(error = context.getString(R.string.album_detail_id_not_found), isLoading = false) }
+        }
+    }
+
+    /** For a song that came without an album. */
+    private fun loadAlbumOf(songId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            val song = youTubeRepository.shownSong(songId) ?: musicRepository.getSong(songId).first()
+            _uiState.value = if (song == null) {
+                AlbumDetailUiState(error = context.getString(R.string.album_detail_not_found))
+            } else {
+                youTubeRepository.albumOf(song).let { AlbumDetailUiState(album = it.album, songs = it.songs) }
+            }
         }
     }
 

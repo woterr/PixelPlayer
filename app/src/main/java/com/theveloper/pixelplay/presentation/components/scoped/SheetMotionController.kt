@@ -58,6 +58,20 @@ internal class SheetMotionController(
         }
     }
 
+    /**
+     * The mini player moves when the bottom bar comes or goes. While the sheet is on its way,
+     * placing it anew would end that animation and leave it half open, so it is sent on instead.
+     */
+    suspend fun followCollapsedY(isDragging: Boolean, targetExpanded: Boolean, canExpand: Boolean, collapsedY: Float) {
+        val fraction = expansionFraction.value
+        val isOnItsWay = expansionFraction.isRunning || translationY.isRunning || (fraction > 0f && fraction < 1f)
+        if (isOnItsWay && !isDragging) {
+            animateTo(targetExpanded, canExpand, collapsedY, initialVelocity = translationY.velocity)
+        } else {
+            syncToExpansion(collapsedY)
+        }
+    }
+
     suspend fun stop() {
         translationY.stop()
         expansionFraction.stop()

@@ -463,7 +463,7 @@ internal fun StyleTopBar(
         extra()
         HapticsButton(model, actions, container, content, activeContainer, activeContent)
         CastButton(model, actions, container, content, activeContainer, activeContent)
-        CopyLinkButton(actions, container, content)
+        SongOptionsButton(actions, container, content)
         QueueButton(actions, container, content)
     }
 }
@@ -513,16 +513,6 @@ internal fun CastButton(
 }
 
 @Composable
-internal fun CopyLinkButton(actions: StyledPlayerActions, container: Color, content: Color, size: Dp = 44.dp) = StyleIconButton(
-    onClick = actions.onCopyLink,
-    icon = Icons.Rounded.Link,
-    description = stringResource(R.string.player_action_copy_link),
-    container = container,
-    content = content,
-    size = size,
-)
-
-@Composable
 internal fun ShareButton(actions: StyledPlayerActions, container: Color, content: Color, size: Dp = 48.dp) = StyleIconButton(
     onClick = actions.onShare,
     painter = painterResource(R.drawable.rounded_share_24),
@@ -530,6 +520,16 @@ internal fun ShareButton(actions: StyledPlayerActions, container: Color, content
     container = container,
     content = content,
     size = size,
+)
+
+/** Everything about the song that has no button of its own in the player. */
+@Composable
+internal fun SongOptionsButton(actions: StyledPlayerActions, container: Color, content: Color) = StyleIconButton(
+    onClick = actions.onSongOptions,
+    painter = painterResource(R.drawable.rounded_more_vert_24),
+    description = stringResource(R.string.song_info_player_open),
+    container = container,
+    content = content,
 )
 
 /** Beats on the vibration motor. */

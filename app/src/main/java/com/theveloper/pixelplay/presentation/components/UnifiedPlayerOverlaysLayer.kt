@@ -199,6 +199,10 @@ internal fun UnifiedPlayerSongInfoLayer(
         }.collectAsStateWithLifecycle(initialValue = staticSong)
 
         val liveSong = liveSongState
+        // Decided once: the sheet should not change under the finger when the next song starts.
+        val isForPlayer = remember(staticSong) {
+            playerViewModel.stablePlayerState.value.currentSong?.id == staticSong.id
+        }
 
         MaterialTheme(
             colorScheme = albumColorScheme,
@@ -207,6 +211,7 @@ internal fun UnifiedPlayerSongInfoLayer(
         ) {
             SongInfoBottomSheet(
                 song = liveSong,
+                isForPlayer = isForPlayer,
                 isFavorite = liveSong.isFavorite,
                 onToggleFavorite = { playerViewModel.toggleFavoriteSpecificSong(liveSong) },
                 onDismiss = {

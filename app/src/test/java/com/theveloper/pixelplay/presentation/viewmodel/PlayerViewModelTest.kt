@@ -460,10 +460,10 @@ class PlayerViewModelTest {
     @Test
     fun `album navigation from player accepts synthetic negative album ids`() = runTest {
         playerViewModel.albumNavigationRequests.test {
-            playerViewModel.triggerAlbumNavigationFromPlayer(-42L)
+            playerViewModel.triggerAlbumNavigationFromPlayer(Song.emptySong().copy(albumId = -42L))
             advanceUntilIdle()
 
-            assertEquals(-42L, awaitItem())
+            assertEquals(-42L, awaitItem().albumId)
             cancelAndConsumeRemainingEvents()
         }
     }
@@ -471,7 +471,7 @@ class PlayerViewModelTest {
     @Test
     fun `album navigation from player still ignores sentinel album id`() = runTest {
         playerViewModel.albumNavigationRequests.test {
-            playerViewModel.triggerAlbumNavigationFromPlayer(-1L)
+            playerViewModel.triggerAlbumNavigationFromPlayer(Song.emptySong().copy(albumId = -1L))
             advanceUntilIdle()
 
             expectNoEvents()

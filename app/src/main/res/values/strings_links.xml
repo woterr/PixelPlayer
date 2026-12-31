@@ -17,4 +17,7 @@
     <string name="tap_share_hint">Hold another unlocked phone against the back of this one to share</string>
     <string name="tap_share_sent">Sent to the other phone</string>
     <string name="tap_share_has_app">The other phone has PixelPlayer</string>
+    <string name="link_open_here_title">Open YouTube links here</string>
+    <string name="link_open_here_on">On. YouTube and YouTube Music links open in PixelPlayer.</string>
+    <string name="link_open_here_off">Off. Tap, then \"Add link\" and tick the YouTube addresses.</string>
 </resources>

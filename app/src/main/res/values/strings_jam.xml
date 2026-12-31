@@ -26,8 +26,7 @@
     <string name="queue_cd_start_pixel_jam">Start Pixel Jam</string>
     <string name="share_scan_to_play">Scan to open in PixelPlayer</string>
     <string name="share_youtube_link">Share YouTube link</string>
-    <string name="share_search_link">Share YouTube search</string>
     <string name="share_app_link">Share PixelPlayer link</string>
     <string name="share_copy_link">Copy link</string>
-    <string name="share_search_fallback">No exact YouTube match for this track. A YouTube search link will be shared instead.</string>
+    <string name="share_search_fallback">No exact YouTube match for this track. The link opens a YouTube search instead.</string>
 </resources>

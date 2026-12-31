@@ -84,6 +84,7 @@ internal fun GesturePlayer(model: StyledPlayerModel, actions: StyledPlayerAction
             }
             Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HapticsButton(model, actions, scheme.secondaryContainer, scheme.onSecondaryContainer, scheme.primary, scheme.onPrimary)
+                SongOptionsButton(actions, scheme.secondaryContainer, scheme.onSecondaryContainer)
                 QueueButton(actions, scheme.secondaryContainer, scheme.onSecondaryContainer)
             }
         }
@@ -131,7 +132,6 @@ internal fun GesturePlayer(model: StyledPlayerModel, actions: StyledPlayerAction
                 RepeatToggle(model, actions, toggles)
                 ShareButton(actions, Color.Transparent, scheme.onSecondaryContainer)
                 CastButton(model, actions, Color.Transparent, scheme.onSecondaryContainer, scheme.primary, scheme.onPrimary, 48.dp)
-                CopyLinkButton(actions, Color.Transparent, scheme.onSecondaryContainer, 48.dp)
             }
         }
     }

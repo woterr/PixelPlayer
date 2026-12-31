@@ -413,7 +413,10 @@ fun AppNavigation(
             }
             composable(
                 route = Screen.AlbumDetail.route,
-                arguments = listOf(navArgument("albumId") { type = NavType.StringType }),
+                arguments = listOf(
+                    navArgument("albumId") { type = NavType.StringType },
+                    navArgument("songId") { type = NavType.StringType; nullable = true },
+                ),
                 enterTransition = { if (growsCover(initialState.destination.route, targetState.destination.route)) growEnter() else aospSharedAxisEnter() },
                 popExitTransition = { if (growsCover(initialState.destination.route, targetState.destination.route)) growExit() else aospSharedAxisPopExit() },
             ) { backStackEntry ->

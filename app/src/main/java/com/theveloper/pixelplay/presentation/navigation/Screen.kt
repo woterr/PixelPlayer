@@ -1,5 +1,7 @@
 package com.theveloper.pixelplay.presentation.navigation
 
+import com.theveloper.pixelplay.data.model.Song
+import com.theveloper.pixelplay.data.youtube.YouTubeRepository
 import androidx.compose.runtime.Immutable
 
 
@@ -36,9 +38,14 @@ sealed class Screen(val route: String) {
     }
     object DJSpace : Screen("dj_space")
     // La ruta base es "album_detail". La ruta completa con el argumento se define en AppNavigation.
-    object AlbumDetail : Screen("album_detail/{albumId}") {
+    object AlbumDetail : Screen("album_detail/{albumId}?songId={songId}") {
         // Función de ayuda para construir la ruta de navegación con el ID del álbum.
         fun createRoute(albumId: Long) = "album_detail/$albumId"
+
+        /** YouTube often names no album. The song is passed along then, to look for its own. */
+        fun createRoute(song: Song) =
+            if (song.albumId == YouTubeRepository.UNKNOWN_ALBUM_ID) "album_detail/${song.albumId}?songId=${song.id}"
+            else createRoute(song.albumId)
     }
 
     object ArtistDetail : Screen("artist_detail/{artistId}") {
