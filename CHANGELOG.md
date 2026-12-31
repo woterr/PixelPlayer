@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Share sheet:** Opens at once. Its QR code was drawn as up to 100,000 pieces in every frame, which froze the app for seconds, and NFC calls no longer hold up the screen.
+- **NFC links:** Links from tags and other phones open again on Android 17, which only hands them to protected screens.
 - **Tap to share:** Google's own exchange between phones no longer answers in place of the app.
 - **NFC tags:** Writing a tag from the share sheet no longer closes the app.
 - **Player colors:** The player no longer stays in the app's colors after a start.

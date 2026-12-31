@@ -120,6 +120,24 @@
                 <data android:host="youtu.be" />
             </intent-filter>
             <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+
+        <!-- Links from NFC tags and other phones. From Android 17 on they only go to a screen that
+             nothing but the NFC service can open; older versions may not know that permission. -->
+        <activity-alias
+            android:name=".NfcLinkActivity"
+            android:enabled="@bool/nfc_links_protected"
+            android:exported="true"
+            android:permission="android.permission.DISPATCH_NFC_MESSAGE"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
                 <action android:name="android.nfc.action.NDEF_DISCOVERED" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="pixelplay" />
@@ -143,15 +161,37 @@
                 <data android:host="m.youtube.com" />
                 <data android:host="youtu.be" />
             </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".NfcLinkActivityBefore17"
+            android:enabled="@bool/nfc_links_open"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
             <intent-filter>
-                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
+                <data android:scheme="pixelplay" />
+                <data android:host="jam" />
+                <data android:host="theme" />
+                <data android:host="track" />
+                <data android:host="page" />
+                <data android:host="playlist" />
+                <data android:host="song" />
+                <data android:host="album" />
+                <data android:host="artist" />
             </intent-filter>
-            <meta-data
-                android:name="android.app.shortcuts"
-                android:resource="@xml/shortcuts" />
-        </activity>
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="music.youtube.com" />
+                <data android:host="www.youtube.com" />
+                <data android:host="youtube.com" />
+                <data android:host="m.youtube.com" />
+                <data android:host="youtu.be" />
+            </intent-filter>
+        </activity-alias>
 
         <activity
             android:name=".presentation.telegram.auth.TelegramLoginActivity"
