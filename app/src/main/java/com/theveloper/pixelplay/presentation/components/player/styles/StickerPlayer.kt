@@ -63,7 +63,10 @@ internal fun StickerPlayer(model: StyledPlayerModel, actions: StyledPlayerAction
     Box(Modifier.fillMaxSize().background(scheme.surface)) {
         Box(Modifier.fillMaxWidth().fillMaxHeight(0.42f).background(scheme.primaryContainer))
         Column(Modifier.fillMaxSize().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-            StyleTopBar(model, actions, scheme.surface, scheme.onSurface, scheme.primary, scheme.onPrimary)
+            StyleTopBar(model, actions, scheme.surface, scheme.onSurface, scheme.primary, scheme.onPrimary) {
+                // The row below is full.
+                ShareButton(actions, scheme.surface, scheme.onSurface, 44.dp)
+            }
             Sticker(model, actions, scheme.secondaryContainer, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 36.dp, vertical = 12.dp))
             Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 StyleTitleText(

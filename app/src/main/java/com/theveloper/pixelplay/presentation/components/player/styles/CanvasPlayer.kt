@@ -127,6 +127,7 @@ internal fun CanvasPlayer(model: StyledPlayerModel, actions: StyledPlayerActions
                 Row(Modifier.graphicsLayer { alpha = chrome.value }) {
                     val plain = ToggleColors(Color.Transparent, Color.White, Color.White, Color.Black)
                     LikeToggle(model, actions, plain)
+                    ShareButton(actions, Color.Transparent, Color.White)
                     LyricsButton(actions, plain)
                 }
             }

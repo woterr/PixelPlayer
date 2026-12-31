@@ -73,6 +73,7 @@ internal data class StyledPlayerActions(
     val onAlbum: () -> Unit,
     val onArtist: () -> Unit,
     val onCopyLink: () -> Unit,
+    val onShare: () -> Unit,
     val onPickStyle: () -> Unit,
 )
 

@@ -69,6 +69,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.theveloper.pixelplay.presentation.components.jam.SongShareSheet
+import com.theveloper.pixelplay.presentation.components.links.TapToShareFromPlayer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -249,6 +251,7 @@ fun FullPlayerContent(
 
     val song = currentSong ?: retainedSong ?: return // Keep the player visible while transitioning
     var showSongInfoBottomSheet by remember { mutableStateOf(false) }
+    var showShareSheet by rememberSaveable { mutableStateOf(false) }
     var showLyricsSheet by remember { mutableStateOf(false) }
     var showArtistPicker by rememberSaveable { mutableStateOf(false) }
     
@@ -577,7 +580,8 @@ fun FullPlayerContent(
             isFavoriteProvider = isFavoriteProvider,
             onShuffleToggle = onShuffleToggle,
             onRepeatToggle = onRepeatToggle,
-            onFavoriteToggle = onFavoriteToggle
+            onFavoriteToggle = onFavoriteToggle,
+            onShare = { showShareSheet = true }
         )
     }
 
@@ -685,6 +689,12 @@ fun FullPlayerContent(
 
     val playerStyle by playerViewModel.playerStyle.collectAsStateWithLifecycle()
     var showStylePicker by rememberSaveable { mutableStateOf(false) }
+    val sentMessage = stringResource(R.string.tap_share_sent)
+    TapToShareFromPlayer(
+        song = song,
+        open = currentSheetState == PlayerSheetState.EXPANDED,
+        onSent = { playerViewModel.sendToast(sentMessage) },
+    )
     // The styles are portrait compositions; landscape keeps the Classic two-pane layout.
     if (playerStyle != PlayerStyle.CLASSIC && !isLandscape) {
         val isPlaying = isPlayingProvider()
@@ -726,6 +736,7 @@ fun FullPlayerContent(
                     onAlbum = { playerViewModel.triggerAlbumNavigationFromPlayer(song.albumId) },
                     onArtist = onSongMetadataArtistClick,
                     onCopyLink = { playerViewModel.copyShareLink(song) },
+                    onShare = { showShareSheet = true },
                     onPickStyle = { showStylePicker = true },
                 ),
                 positionProvider = currentPositionProvider,
@@ -1085,6 +1096,10 @@ fun FullPlayerContent(
         )
     }
 
+    if (showShareSheet) {
+        SongShareSheet(song = song, onDismiss = { showShareSheet = false })
+    }
+
     if (showStylePicker) {
         PlayerStylePickerSheet(
             selected = playerStyle,
@@ -1236,7 +1251,8 @@ private fun FullPlayerControlsSection(
     isFavoriteProvider: () -> Boolean,
     onShuffleToggle: () -> Unit,
     onRepeatToggle: () -> Unit,
-    onFavoriteToggle: () -> Unit
+    onFavoriteToggle: () -> Unit,
+    onShare: () -> Unit
 ) {
     val motionScheme = MaterialTheme.motionScheme
     val controlSpatialSpec = remember(motionScheme) { motionScheme.fastSpatialSpec<Float>() }
@@ -1299,7 +1315,8 @@ private fun FullPlayerControlsSection(
                 isFavoriteProvider = isFavoriteProvider,
                 onShuffleToggle = onShuffleToggle,
                 onRepeatToggle = onRepeatToggle,
-                onFavoriteToggle = onFavoriteToggle
+                onFavoriteToggle = onFavoriteToggle,
+                onShare = onShare
             )
         }
     }
@@ -2660,19 +2677,20 @@ private fun BottomToggleRow(
     isFavoriteProvider: () -> Boolean,
     onShuffleToggle: () -> Unit,
     onRepeatToggle: () -> Unit,
-    onFavoriteToggle: () -> Unit
+    onFavoriteToggle: () -> Unit,
+    onShare: () -> Unit
 ) {
     val isFavorite = isFavoriteProvider()
     val burst = rememberLikeBurst(LocalMaterialTheme.current)
-    val squeeze = rememberButtonSqueeze(3)
+    val squeeze = rememberButtonSqueeze(4)
     val rowCorners = 60.dp
     val inactiveBg = LocalMaterialTheme.current.onSurface.copy(alpha = 0.07f)
     val inactiveContentColor = LocalMaterialTheme.current.onSurface
 
 
     Box(
-        // The hearts start at the last of the three buttons.
-        modifier = modifier.likeBurst(burst, centerX = 5f / 6f).background(
+        // The hearts start at the third of the four buttons.
+        modifier = modifier.likeBurst(burst, centerX = 5f / 8f).background(
             color = LocalMaterialTheme.current.surfaceContainerLowest.copy(alpha = 0.7f),
             shape = AbsoluteSmoothCornerShape(
                 cornerRadiusBL = rowCorners,
@@ -2753,6 +2771,17 @@ private fun BottomToggleRow(
                 },
                 iconId = if (isFavorite) R.drawable.round_favorite_24 else R.drawable.rounded_favorite_24,
                 contentDesc = "Favorito"
+            )
+            ToggleSegmentButton(
+                modifier = button(3),
+                active = false,
+                activeColor = inactiveBg,
+                activeCornerRadius = rowCorners,
+                inactiveColor = inactiveBg,
+                inactiveContentColor = inactiveContentColor,
+                onClick = onShare,
+                iconId = R.drawable.rounded_share_24,
+                contentDesc = stringResource(R.string.player_action_share)
             )
         }
     }

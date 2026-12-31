@@ -92,6 +92,7 @@ internal fun MorphPlayer(
                 StyleIconButton(actions.onPrevious, Icons.Rounded.SkipPrevious, stringResource(R.string.player_action_previous), Color.Transparent, scheme.onSecondaryContainer, size = 48.dp, iconSize = 28.dp)
                 StyleIconButton(actions.onNext, Icons.Rounded.SkipNext, stringResource(R.string.player_action_next), Color.Transparent, scheme.onSecondaryContainer, size = 48.dp, iconSize = 28.dp)
                 RepeatToggle(model, actions, toggles)
+                ShareButton(actions, Color.Transparent, scheme.onSecondaryContainer)
             }
         }
     }

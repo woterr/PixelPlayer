@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -100,6 +102,8 @@ internal fun HeroPlayer(model: StyledPlayerModel, actions: StyledPlayerActions, 
                     )
                     StyleTitleText(model.song.displayArtist, MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), ink, actions.onArtist)
                 }
+                ShareButton(actions, ink.copy(alpha = 0.10f), ink)
+                Spacer(Modifier.width(8.dp))
                 LikeToggle(model, actions, ToggleColors(ink.copy(alpha = 0.10f), ink, scheme.primary, scheme.onPrimary))
             }
         }

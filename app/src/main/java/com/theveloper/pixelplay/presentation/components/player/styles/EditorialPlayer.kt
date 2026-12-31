@@ -153,6 +153,7 @@ internal fun EditorialPlayer(model: StyledPlayerModel, actions: StyledPlayerActi
             LikeToggle(model, actions, toggles)
             ShuffleToggle(model, actions, toggles)
             RepeatToggle(model, actions, toggles)
+            ShareButton(actions, toggles.container, toggles.content)
             LyricsButton(actions, toggles)
         }
     }

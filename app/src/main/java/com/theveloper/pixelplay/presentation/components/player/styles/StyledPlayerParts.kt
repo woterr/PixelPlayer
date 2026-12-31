@@ -521,6 +521,16 @@ internal fun CopyLinkButton(actions: StyledPlayerActions, container: Color, cont
 )
 
 @Composable
+internal fun ShareButton(actions: StyledPlayerActions, container: Color, content: Color, size: Dp = 48.dp) = StyleIconButton(
+    onClick = actions.onShare,
+    painter = painterResource(R.drawable.rounded_share_24),
+    description = stringResource(R.string.player_action_share),
+    container = container,
+    content = content,
+    size = size,
+)
+
+@Composable
 internal fun QueueButton(actions: StyledPlayerActions, container: Color, content: Color, size: Dp = 44.dp) = StyleIconButton(
     onClick = actions.onQueue,
     painter = painterResource(R.drawable.rounded_queue_music_24),

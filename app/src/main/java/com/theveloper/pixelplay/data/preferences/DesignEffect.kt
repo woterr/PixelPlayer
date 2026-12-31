@@ -21,6 +21,7 @@ enum class DesignEffect(
     LIKE_BURST("like_burst", Group.PLAYER, R.string.effect_like_burst, R.string.effect_like_burst_text, pausedInPowerSave = true),
     TITLE_ROLL("title_roll", Group.PLAYER, R.string.effect_title_roll, R.string.effect_title_roll_text),
     PLAY_MORPH("play_morph", Group.PLAYER, R.string.effect_play_morph, R.string.effect_play_morph_text),
+    PLAYER_TAP_SHARE("player_tap_share", Group.PLAYER, R.string.effect_player_tap_share, R.string.effect_player_tap_share_text),
     COVER_GROW("cover_grow", Group.APP, R.string.effect_cover_grow, R.string.effect_cover_grow_text, pausedInPowerSave = true),
     RIPPLE("ripple", Group.APP, R.string.effect_ripple, R.string.effect_ripple_text, pausedInPowerSave = true),
     PRESS_BOUNCE("press_bounce", Group.APP, R.string.effect_press_bounce, R.string.effect_press_bounce_text),

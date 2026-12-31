@@ -57,6 +57,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.theveloper.pixelplay.R
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import com.theveloper.pixelplay.data.jam.SongShareLinks
+import com.theveloper.pixelplay.data.model.Song
+import com.theveloper.pixelplay.data.preferences.DesignEffect
+import kotlinx.coroutines.flow.drop
+import com.theveloper.pixelplay.ui.theme.AppDesign
 import com.theveloper.pixelplay.data.links.AppLinkOpener
 import com.theveloper.pixelplay.data.links.NfcTagWriter
 import com.theveloper.pixelplay.data.links.ShareLink
@@ -201,6 +208,10 @@ fun NfcWriteButton(link: String?, tapLink: String?, tapWebLink: String?) {
     val writer = remember(activity) { NfcTagWriter(activity) }
     if (!writer.isSupported) return
 
+    DisposableEffect(Unit) {
+        openShareSheets++
+        onDispose { openShareSheets-- }
+    }
     var writing by remember { mutableStateOf(false) }
     var result by remember(link) { mutableStateOf<NfcTagWriter.Result?>(null) }
     // Android cannot look for a tag and be one at the same time.
@@ -237,6 +248,28 @@ fun NfcWriteButton(link: String?, tapLink: String?, tapWebLink: String?) {
             else -> runCatching { context.startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) }
         }
     }
+}
+
+/** Sheets that use NFC themselves, to share by tap or to write a tag; the player then leaves it to them. */
+private var openShareSheets by mutableIntStateOf(0)
+
+/** While the player is [open], holding another phone against this one opens [song] there. */
+@Composable
+fun TapToShareFromPlayer(song: Song, open: Boolean, onSent: () -> Unit) {
+    val activity = LocalActivity.current ?: return
+    if (!open || openShareSheets > 0 || !AppDesign.has(DesignEffect.PLAYER_TAP_SHARE)) return
+    val sharing = remember(activity) { TapToShare(activity) }
+    // The file of a local song is not on the other phone, but the song can be searched there.
+    val link = SongShareLinks.appLink(song)?.takeIf { SongShareLinks.youtubeUrl(song) != null }
+        ?: SongShareLinks.youtubeSearchUrl(song)
+    val currentLink by rememberUpdatedState(link)
+    val currentOnSent by rememberUpdatedState(onSent)
+    LifecycleResumeEffect(sharing) {
+        if (sharing.isReady) sharing.start(currentLink)
+        onPauseOrDispose { sharing.stop() }
+    }
+    LaunchedEffect(link) { sharing.change(link) }
+    LaunchedEffect(Unit) { TapToShare.timesRead.drop(1).collect { currentOnSent() } }
 }
 
 @Composable

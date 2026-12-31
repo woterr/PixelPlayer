@@ -159,6 +159,7 @@ internal fun BentoPlayer(model: StyledPlayerModel, actions: StyledPlayerActions,
                 painterResource(if (model.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.rounded_repeat_one_24 else R.drawable.rounded_repeat_24),
                 stringResource(R.string.player_action_repeat), tile, onTile, actions.onRepeat,
             )
+            IconTile(painterResource(R.drawable.rounded_share_24), stringResource(R.string.player_action_share), tile, onTile, actions.onShare)
             IconTile(rememberVectorPainter(Icons.Rounded.Lyrics), stringResource(R.string.player_action_lyrics), tile, onTile, actions.onLyrics)
             val upNext = model.queue.getOrNull(model.queueIndex + 1)?.title ?: stringResource(R.string.player_queue_end)
             Tile(actions.onQueue, tile, onTile, stringResource(R.string.player_cd_open_queue), weight = 2f) {

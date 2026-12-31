@@ -128,6 +128,7 @@ internal fun GesturePlayer(model: StyledPlayerModel, actions: StyledPlayerAction
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 ShuffleToggle(model, actions, toggles)
                 RepeatToggle(model, actions, toggles)
+                ShareButton(actions, Color.Transparent, scheme.onSecondaryContainer)
                 CastButton(model, actions, Color.Transparent, scheme.onSecondaryContainer, scheme.primary, scheme.onPrimary, 48.dp)
                 CopyLinkButton(actions, Color.Transparent, scheme.onSecondaryContainer, 48.dp)
             }

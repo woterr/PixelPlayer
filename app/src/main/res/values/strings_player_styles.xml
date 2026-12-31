@@ -34,6 +34,7 @@
     <string name="player_action_seek">Playback position</string>
     <string name="player_playing_from">Playing from</string>
     <string name="player_queue_end">End of queue</string>
+    <string name="player_action_share">Share song</string>
     <string name="player_action_copy_link">Copy YouTube Music link</string>
     <string name="share_link_finding">Finding this song on YouTube Music…</string>
     <string name="share_link_copied">YouTube Music link copied</string>

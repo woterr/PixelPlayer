@@ -28,11 +28,11 @@ class TapToShare(private val activity: Activity) {
     /** The activity must be in front. */
     fun start(link: String) {
         val nfc = adapter ?: return
-        val message = NdefMessage(NdefRecord.createUri(link)).toByteArray()
-        offered = message
+        offered = messageFor(link)
+        sharer = this
         nfcCalls.execute {
-            // Stopped again before its turn came.
-            if (offered !== message) return@execute
+            // Stopped, or replaced by another one, before its turn came.
+            if (sharer !== this) return@execute
             runCatching {
                 val cards = CardEmulation.getInstance(nfc)
                 // Before looking for a tag, Google's phones ask for Google's own exchange. Play
@@ -50,7 +50,15 @@ class TapToShare(private val activity: Activity) {
         }
     }
 
+    /** Shares [link] from now on, if this one is sharing. */
+    fun change(link: String) {
+        if (sharer === this) offered = messageFor(link)
+    }
+
     fun stop() {
+        // A share sheet opened over the player has taken over already.
+        if (sharer !== this) return
+        sharer = null
         offered = null
         val nfc = adapter ?: return
         nfcCalls.execute {
@@ -81,6 +89,12 @@ class TapToShare(private val activity: Activity) {
         private fun giveBackExchange(nfc: NfcAdapter, service: ComponentName) {
             runCatching { CardEmulation.getInstance(nfc).removeAidsForService(service, CardEmulation.CATEGORY_OTHER) }
         }
+
+        private fun messageFor(link: String) = NdefMessage(NdefRecord.createUri(link)).toByteArray()
+
+        /** The one that started last. */
+        @Volatile
+        private var sharer: TapToShare? = null
 
         /** Null while nothing is shared, and other phones then find nothing here. */
         @Volatile

@@ -63,7 +63,10 @@ internal fun DialPlayer(model: StyledPlayerModel, actions: StyledPlayerActions, 
         Modifier.fillMaxSize().background(scheme.surface).navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        StyleTopBar(model, actions, scheme.secondaryContainer, scheme.onSecondaryContainer, scheme.primary, scheme.onPrimary)
+        StyleTopBar(model, actions, scheme.secondaryContainer, scheme.onSecondaryContainer, scheme.primary, scheme.onPrimary) {
+            // The row below is full.
+            ShareButton(actions, scheme.secondaryContainer, scheme.onSecondaryContainer, 44.dp)
+        }
         Dial(model, actions, progress, Modifier.weight(1f).fillMaxWidth())
         val mono = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace, letterSpacing = 0.12.em)
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {

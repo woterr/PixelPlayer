@@ -24,6 +24,8 @@
     <string name="effect_cover_grow_text">An album\'s cover grows into its page and shrinks back</string>
     <string name="effect_ripple">Ripple</string>
     <string name="effect_ripple_text">A wave runs over the screen when headphones or a speaker connect, a download finishes or a song is shared by tapping phones</string>
+    <string name="effect_player_tap_share">Share by tap from the player</string>
+    <string name="effect_player_tap_share_text">With the player open, hold another phone against this one to play the song there</string>
     <string name="effect_press_bounce">Springy touch</string>
     <string name="effect_press_bounce_text">Songs and albums sink under your finger</string>
     <string name="effect_bold_headings">Bold headings</string>
