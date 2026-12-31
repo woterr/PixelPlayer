@@ -821,7 +821,11 @@ class MusicService : MediaLibraryService() {
                 query: String,
                 params: MediaLibraryService.LibraryParams?
             ): ListenableFuture<LibraryResult<Void>> {
-                // Signal that search is supported; results delivered via onGetSearchResult
+                // Cars and other older browsers only ask for the results once they are told of them.
+                serviceScope.launch {
+                    val found = runCatching { autoMediaBrowseTree.search(query) }.getOrDefault(emptyList())
+                    session.notifySearchResultChanged(browser, query, found.size, params)
+                }
                 return Futures.immediateFuture(LibraryResult.ofVoid())
             }
 
@@ -2730,6 +2734,15 @@ class MusicService : MediaLibraryService() {
         var contextId = requestedItem.mediaMetadata.extras
             ?.getString(AutoMediaBrowseTree.CONTEXT_ID_EXTRA)
 
+        requestedItem.requestMetadata.searchQuery?.let { query ->
+            val songs = autoMediaBrowseTree.songsForVoice(query)
+            if (songs.isEmpty()) return null
+            return ContextQueueResolution(
+                mediaItems = songs.map { MediaItemBuilder.buildForExternalController(this, it) }.toMutableList(),
+                startIndex = 0,
+            )
+        }
+
         if (contextType.isNullOrBlank()) {
             val parentId = requestedItem.mediaMetadata.extras
                 ?.getString(AutoMediaBrowseTree.CONTEXT_PARENT_ID_EXTRA)
@@ -2768,7 +2781,9 @@ class MusicService : MediaLibraryService() {
     ): TrustedMediaItemsResolution {
         val songIds = requestedItems.map { it.mediaId }
         val songs = musicRepository.getSongsByIds(songIds).first()
-        val songMap = songs.associateBy { it.id }
+        // YouTube search results are in no table until they have been played.
+        val songMap = songIds.mapNotNull(youTubeRepository::shownSong).associateBy { it.id } +
+            songs.associateBy { it.id }
 
         return resolveMediaItemsWithTrustedArtworkGrants(requestedItems) { mediaId ->
             songMap[mediaId]?.let { song ->

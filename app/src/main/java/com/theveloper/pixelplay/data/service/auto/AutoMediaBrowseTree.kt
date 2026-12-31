@@ -3,6 +3,7 @@ package com.theveloper.pixelplay.data.service.auto
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import com.theveloper.pixelplay.data.database.EngagementDao
@@ -12,9 +13,18 @@ import com.theveloper.pixelplay.data.model.Playlist
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.preferences.PlaylistPreferencesRepository
 import com.theveloper.pixelplay.data.repository.MusicRepository
+import com.theveloper.pixelplay.data.youtube.YouTubeCollection
+import com.theveloper.pixelplay.data.youtube.YouTubeRepository
+import com.theveloper.pixelplay.data.youtube.YouTubeSearchCategory
 import com.theveloper.pixelplay.utils.MediaItemBuilder
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -23,8 +33,12 @@ class AutoMediaBrowseTree @Inject constructor(
     @ApplicationContext private val context: Context,
     private val musicRepository: MusicRepository,
     private val playlistPreferencesRepository: PlaylistPreferencesRepository,
-    private val engagementDao: EngagementDao
+    private val engagementDao: EngagementDao,
+    private val youTubeRepository: YouTubeRepository,
 ) {
+    private val searchLock = Mutex()
+    private var lastSearch: Triple<String, Long, List<MediaItem>>? = null
+    private val youTubeCollections = ConcurrentHashMap<String, YouTubeCollection>()
 
     companion object {
         const val ROOT_ID = "ROOT"
@@ -51,7 +65,10 @@ class AutoMediaBrowseTree @Inject constructor(
         private const val CONTEXT_TYPE_PLAYLIST = "playlist"
 
         private const val MAX_RECENT_SONGS = 50
-        private const val MAX_SEARCH_RESULTS = 30
+        private const val YOUTUBE_PREFIX = "YOUTUBE_"
+        private const val CONTEXT_TYPE_YOUTUBE = "youtube"
+        private const val SEARCH_KEPT_MS = 60_000L
+        private const val YOUTUBE_SEARCH_TIMEOUT_MS = 6_000L
     }
 
     fun getRootItems(): List<MediaItem> {
@@ -115,25 +132,61 @@ class AutoMediaBrowseTree @Inject constructor(
         }
     }
 
+    /** The phone's own music first, then YouTube Music. Without a connection only the former. */
     suspend fun search(query: String): List<MediaItem> {
-        if (query.isBlank()) return emptyList()
+        val text = query.trim()
+        if (text.isEmpty()) return emptyList()
+        // Asked for once to count the results, and again for every page of them.
+        return searchLock.withLock {
+            lastSearch?.takeIf { it.first == text && SystemClock.elapsedRealtime() < it.second }?.third
+                ?: find(text).also { lastSearch = Triple(text, SystemClock.elapsedRealtime() + SEARCH_KEPT_MS, it) }
+        }
+    }
 
-        val results = mutableListOf<MediaItem>()
-        val trimmedQuery = query.trim()
+    private suspend fun find(text: String): List<MediaItem> = coroutineScope {
+        val online = async {
+            withTimeoutOrNull(YOUTUBE_SEARCH_TIMEOUT_MS) {
+                runCatching { youTubeRepository.search(text, YouTubeSearchCategory.ALL) }.getOrNull()
+            }
+        }
+        val songs = musicRepository.searchSongs(text).first().take(10)
+        val albums = musicRepository.searchAlbums(text).first().take(5)
+        val artists = musicRepository.searchArtists(text).first().take(5)
+        val found = online.await()
+        val known = songs.mapTo(HashSet()) { it.id }
+        buildList {
+            songs.forEach { add(buildPlayableSongItem(it)) }
+            found?.songs.orEmpty().filter { it.id !in known }.take(15).forEach { add(buildPlayableSongItem(it)) }
+            albums.forEach { add(buildBrowsableAlbumItem(it)) }
+            artists.forEach { add(buildBrowsableArtistItem(it)) }
+            found?.collections.orEmpty().take(10).forEach { collection ->
+                youTubeCollections[collection.browseId] = collection
+                add(
+                    buildBrowsableItem(
+                        mediaId = YOUTUBE_PREFIX + collection.browseId,
+                        title = collection.title,
+                        artworkUri = collection.artworkUrl?.let(Uri::parse),
+                        mediaType = when (collection.kind) {
+                            YouTubeCollection.Kind.ALBUM -> MediaMetadata.MEDIA_TYPE_ALBUM
+                            YouTubeCollection.Kind.ARTIST -> MediaMetadata.MEDIA_TYPE_ARTIST
+                            YouTubeCollection.Kind.PLAYLIST -> MediaMetadata.MEDIA_TYPE_PLAYLIST
+                        },
+                    )
+                )
+            }
+        }
+    }
 
-        // Search songs
-        val songs = musicRepository.searchSongs(trimmedQuery).first()
-        results.addAll(songs.take(MAX_SEARCH_RESULTS).map { buildPlayableSongItem(it) })
-
-        // Search albums
-        val albums = musicRepository.searchAlbums(trimmedQuery).first()
-        results.addAll(albums.take(10).map { buildBrowsableAlbumItem(it) })
-
-        // Search artists
-        val artists = musicRepository.searchArtists(trimmedQuery).first()
-        results.addAll(artists.take(10).map { buildBrowsableArtistItem(it) })
-
-        return results.take(MAX_SEARCH_RESULTS)
+    /** For "play … on PixelPlayer". An empty request means anything, so it plays the favorites. */
+    suspend fun songsForVoice(query: String): List<Song> {
+        val text = query.trim()
+        if (text.isEmpty()) {
+            return musicRepository.getFavoriteSongsOnce().ifEmpty { getRecentSongList() }.shuffled()
+        }
+        val local = musicRepository.searchSongs(text).first()
+        local.firstOrNull { it.title.equals(text, ignoreCase = true) }?.let { return listOf(it) }
+        // Assistants send the artist along with the title, which the library search does not match.
+        return youTubeRepository.searchSongs(text, limit = 1).ifEmpty { local.take(1) }
     }
 
     // --- Private helpers ---
@@ -213,6 +266,10 @@ class AutoMediaBrowseTree @Inject constructor(
                 val songsById = songs.associateBy { it.id }
                 playlist.songIds.mapNotNull { id -> songsById[id] }
             }
+            CONTEXT_TYPE_YOUTUBE -> {
+                val collection = contextId?.let { youTubeCollections[it] ?: youTubeRepository.openPage(it)?.collection }
+                collection?.let { youTubeRepository.collectionSongs(it) }.orEmpty()
+            }
             else -> emptyList()
         }
     }
@@ -225,6 +282,7 @@ class AutoMediaBrowseTree @Inject constructor(
             parentId.startsWith(ARTIST_PREFIX) -> {
                 CONTEXT_TYPE_ARTIST to parentId.removePrefix(ARTIST_PREFIX)
             }
+            parentId.startsWith(YOUTUBE_PREFIX) -> CONTEXT_TYPE_YOUTUBE to parentId.removePrefix(YOUTUBE_PREFIX)
             parentId.startsWith(PLAYLIST_PREFIX) -> {
                 CONTEXT_TYPE_PLAYLIST to parentId.removePrefix(PLAYLIST_PREFIX)
             }

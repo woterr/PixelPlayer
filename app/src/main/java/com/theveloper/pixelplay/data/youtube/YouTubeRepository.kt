@@ -178,6 +178,9 @@ class YouTubeRepository @Inject constructor(
         return OpenedPage(id, page)
     }
 
+    /** A song shown in this session, by its app id. */
+    fun shownSong(id: String): Song? = catalog.shownSong(id)
+
     suspend fun pageIdOf(id: Long): String? = catalog.page(id)?.browseId
 
     suspend fun browseIdOf(handle: String): String? = innerTube.resolveHandle(handle)
