@@ -1,12 +1,16 @@
 package com.theveloper.pixelplay.data.mix
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.google.common.truth.Truth.assertThat
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.playback.AutoplayRadio
 import com.theveloper.pixelplay.data.repository.MusicRepository
 import com.theveloper.pixelplay.data.stats.PlaybackStatsRepository
+import com.theveloper.pixelplay.data.youtube.InnerTubeClient
 import com.theveloper.pixelplay.data.youtube.YouTubeRepository
+import com.theveloper.pixelplay.data.youtube.YouTubeTrack
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -45,10 +49,48 @@ class DailyMixRepositoryTest {
         every { songFromUri(new.contentUriString, "https://art", 180_000) } returns new
     }
 
-    private fun repository() = DailyMixRepository(
-        PreferenceDataStoreFactory.create { File(folder, "${System.nanoTime()}.preferences_pb") },
-        music, stats, radio, youTube, mockk(),
-    )
+    private val store by lazy { PreferenceDataStoreFactory.create { File(folder, "${System.nanoTime()}.preferences_pb") } }
+    private val charts = (0 until 40).map { new.copy(id = "-10$it", title = "Hit $it", artist = "Star $it", contentUriString = "ytmusic://h$it") }
+    private val innerTube = mockk<InnerTubeClient> { coEvery { fetchCharts(any()) } returns charts.map { YouTubeTrack(it.id, it.title, it.artist) } }
+
+    private fun repository() = DailyMixRepository(store, music, stats, radio, youTube, innerTube, SkipLog(store))
+
+    /** As if new songs had been looked for an hour ago. */
+    private suspend fun anHourPasses() {
+        val key = stringPreferencesKey("todays_mix")
+        store.edit { it[key] = it[key]!!.replace(Regex(""""lookedAt":\d+"""), """"lookedAt":${now - 3_600_000}""") }
+    }
+
+    @Test
+    fun `popular songs from before the library was read make way for it`(): Unit = runBlocking {
+        every { youTube.toSong(any()) } answers { charts.first { it.id == firstArg<YouTubeTrack>().videoId } }
+        coEvery { radio.next(any(), any(), any()) } returns listOf(new)
+        coEvery { music.getListenableSongsOnce() } returns emptyList()
+        val repository = repository()
+        assertThat(repository.today()!!.kind).isEqualTo(MixKind.POPULAR)
+
+        coEvery { music.getListenableSongsOnce() } returns songs
+        val mix = repository.today(libraryChanged = true)!!
+        assertThat(mix.kind).isEqualTo(MixKind.PERSONAL)
+        assertThat(mix.songs).containsNoneIn(charts)
+    }
+
+    @Test
+    fun `a mix made offline keeps its songs and gets the new ones later`(): Unit = runBlocking {
+        coEvery { radio.next(any(), any(), any()) } throws IOException("offline")
+        val repository = repository()
+        val offline = repository.today()!!.songs
+
+        coEvery { stats.exportEventsForBackup() } returns offline.take(15).map { PlaybackStatsRepository.PlaybackEvent(it.id, now, 190_000) }
+        anHourPasses()
+        assertThat(repository.today()!!.songs).isEqualTo(offline)
+
+        coEvery { radio.next(any(), any(), any()) } returns listOf(new)
+        anHourPasses()
+        val online = repository.today()!!.songs
+        assertThat(online).contains(new)
+        assertThat(online.zip(offline).count { (a, b) -> a != b }).isEqualTo(1)
+    }
 
     @Test
     fun `a song never played is still there after a restart`(): Unit = runBlocking {

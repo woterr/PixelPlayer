@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0-beta] - 2027-01-01
+
 ### Added
 - **Theme studio:** Settings → Appearance → Theme studio sets the app's color, palette, contrast, pure black, corner roundness, motion, font and cover shapes, with a live preview. Themes can be saved, and shared by QR code, link or by tapping phones.
 - **Effects:** Player colors that fade between songs, a cover shape for each song, flying hearts, rolling titles, covers that grow into the album page, springy touch, and a ripple when headphones or a speaker connect, a download finishes or a song is shared by tap. Each has a switch in Settings → Appearance → Effects and animations.

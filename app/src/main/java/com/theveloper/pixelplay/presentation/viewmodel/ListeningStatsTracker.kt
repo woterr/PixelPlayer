@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.media3.common.C
 import com.theveloper.pixelplay.data.DailyMixManager
 import com.theveloper.pixelplay.data.model.Song
+import com.theveloper.pixelplay.data.mix.SkipLog
 import com.theveloper.pixelplay.data.stats.PlaybackStatsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,7 +32,8 @@ import timber.log.Timber
 @Singleton
 class ListeningStatsTracker @Inject constructor(
     private val dailyMixManager: DailyMixManager,
-    private val playbackStatsRepository: PlaybackStatsRepository
+    private val playbackStatsRepository: PlaybackStatsRepository,
+    private val skipLog: SkipLog,
 ) {
     private var currentSession: ActiveSession? = null
     private var pendingVoluntarySongId: String? = null
@@ -99,8 +101,9 @@ class ListeningStatsTracker @Inject constructor(
         fallbackDurationMs: Long,
         isPlaying: Boolean
     ) {
-        finalizeCurrentSession()
         val safeSongId = songId?.takeIf { it.isNotBlank() }
+        noteEarlySkip(next = safeSongId)
+        finalizeCurrentSession()
         if (safeSongId == null) {
             return
         }
@@ -123,6 +126,20 @@ class ListeningStatsTracker @Inject constructor(
         if (pendingVoluntarySongId == safeSongId) {
             pendingVoluntarySongId = null
         }
+    }
+
+    /** Too short for the history, but a song left within seconds for another one was not wanted. */
+    private fun noteEarlySkip(next: String?) {
+        val session = currentSession ?: return
+        if (next == null || next == session.songId) return
+        val nowRealtime = SystemClock.elapsedRealtime()
+        accumulateRealtimeListening(session, nowRealtime)
+        session.lastRealtimeMs = nowRealtime
+        // Under a second it was only passed on the way to another song.
+        if (session.accumulatedListeningMs !in 1_000L until MIN_SESSION_LISTEN_MS) return
+        val songId = session.songId
+        val at = System.currentTimeMillis()
+        persistenceScope.launch { skipLog.add(songId, at) }
     }
 
     @Synchronized

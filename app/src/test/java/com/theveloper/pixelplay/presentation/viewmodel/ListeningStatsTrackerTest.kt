@@ -20,6 +20,8 @@ class ListeningStatsTrackerTest {
     private val dailyMixManager: DailyMixManager = mockk(relaxed = true)
     private val playbackStatsRepository: PlaybackStatsRepository = mockk(relaxed = true)
 
+    private val skipLog: com.theveloper.pixelplay.data.mix.SkipLog = mockk(relaxed = true)
+
     @BeforeEach
     fun setUp() {
         mockkStatic(SystemClock::class)
@@ -31,10 +33,31 @@ class ListeningStatsTrackerTest {
     }
 
     @Test
+    fun `leaving a song within seconds is noted and stopping is not`() {
+        val tracker = ListeningStatsTracker(dailyMixManager, playbackStatsRepository, skipLog)
+        var clock = 1_000L
+        every { SystemClock.elapsedRealtime() } answers { clock }
+        fun play(id: String, forMs: Long) {
+            tracker.onTrackChanged(id, 0L, 200_000L, isPlaying = true)
+            clock += forMs
+        }
+
+        play("passed", 300)
+        play("skipped", 3_000)
+        play("heard", 60_000)
+        play("stopped", 3_000)
+        tracker.onPlaybackStopped()
+
+        coVerify(timeout = 2_000) { skipLog.add("skipped", any()) }
+        coVerify(exactly = 1) { skipLog.add(any(), any()) }
+    }
+
+    @Test
     fun `finalizeCurrentSession preserves listening longer than track duration`() {
         val tracker = ListeningStatsTracker(
             dailyMixManager = dailyMixManager,
-            playbackStatsRepository = playbackStatsRepository
+            playbackStatsRepository = playbackStatsRepository,
+            skipLog = skipLog,
         )
         val song = song(
             songId = "looped-song",
@@ -67,7 +90,8 @@ class ListeningStatsTrackerTest {
     fun `onProgress accumulates incremental listening time`() {
         val tracker = ListeningStatsTracker(
             dailyMixManager = dailyMixManager,
-            playbackStatsRepository = playbackStatsRepository
+            playbackStatsRepository = playbackStatsRepository,
+            skipLog = skipLog,
         )
         val song = song(songId = "song-1")
         val firstChunkMs = 7_000L

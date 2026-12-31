@@ -200,7 +200,7 @@
     <string name="settings_carousel_one_peek">One Peek</string>
     <string name="settings_home_collage_section">Home Collage</string>
     <string name="settings_collage_pattern_title">Collage Pattern</string>
-    <string name="settings_collage_pattern_subtitle">Choose the shape arrangement for the Your Mix collage.</string>
+    <string name="settings_collage_pattern_subtitle">Choose the shape arrangement for the collage of Today\'s Mix.</string>
     <string name="settings_auto_rotate_patterns_title">Auto-Rotate Patterns</string>
     <string name="settings_auto_rotate_patterns_subtitle">Cycle through collage patterns each time you visit Home.</string>
     <string name="settings_navigation_bar_section">Navigation Bar</string>
@@ -662,11 +662,11 @@
     <string name="settings_youtube_account_section">Account</string>
     <string name="settings_youtube_playback_section">Streaming</string>
     <string name="settings_youtube_connect_title">Connect YouTube Music</string>
-    <string name="settings_youtube_connect_subtitle">Sign in to stream songs, search the catalogue and personalise Your Mix</string>
+    <string name="settings_youtube_connect_subtitle">Sign in to stream songs, search the catalogue and personalise Today\'s Mix</string>
     <string name="settings_youtube_connected_fallback">YouTube Music account</string>
     <string name="settings_youtube_connected_handle">%1$s · connected</string>
     <string name="settings_youtube_connected_check_subtitle">Tap to check the session</string>
-    <string name="settings_youtube_home_mix_title">YouTube Music Your Mix</string>
+    <string name="settings_youtube_home_mix_title">YouTube Music in Today\'s Mix</string>
     <string name="settings_youtube_home_mix_subtitle">Fill the home mix and its shuffle button with your personalised feed</string>
     <string name="settings_youtube_opus_title">Prefer Opus audio</string>
     <string name="settings_youtube_opus_subtitle">Use the more efficient WebM/Opus stream when available</string>

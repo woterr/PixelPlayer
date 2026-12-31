@@ -31,6 +31,7 @@ import com.theveloper.pixelplay.data.quality.LosslessMusicApi
 import com.theveloper.pixelplay.data.quality.SpatialAudioCapability
 import com.theveloper.pixelplay.data.quality.StreamingQuality
 import com.theveloper.pixelplay.data.quality.detailedBadge
+import com.theveloper.pixelplay.data.youtube.FULL_SPEED_RANGE
 import com.theveloper.pixelplay.data.youtube.YouTubeRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.EOFException
@@ -1710,6 +1711,8 @@ class TrackDownloadManager @Inject constructor(
         when {
             range != null -> builder.header("Range", "bytes=${range.start}-${range.endInclusive}")
             resumeOffset > 0L -> builder.header("Range", "bytes=$resumeOffset-")
+            // YouTube slows a request without a range down to about playback speed.
+            ".googlevideo.com/" in url -> builder.header("Range", FULL_SPEED_RANGE)
         }
         return builder.build()
     }

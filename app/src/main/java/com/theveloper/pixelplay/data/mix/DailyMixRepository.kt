@@ -76,6 +76,7 @@ class DailyMixRepository @Inject constructor(
     private val radio: AutoplayRadio,
     private val youTube: YouTubeRepository,
     private val innerTube: InnerTubeClient,
+    private val skipLog: SkipLog,
 ) {
     private val mutex = Mutex()
 
@@ -91,18 +92,20 @@ class DailyMixRepository @Inject constructor(
             val day = DailyMixBuilder.dayOf(now)
             val saved = read()
             val isToday = saved?.day == day
-            if (saved != null && isToday && !another && !needsMore(saved, now, libraryChanged)) {
-                return@withContext restore(saved).takeIf { it.picks.isNotEmpty() }
-            }
-
             val hidden = saved?.hidden.orEmpty().filterValues { it > now }
-            val shown = saved?.songs.orEmpty().map { it.id }
-            val previous = if (isToday && !another) saved?.previous.orEmpty() else shown
+            val before = saved?.songs.orEmpty().map { it.id }
+            val previous = if (isToday && !another) saved?.previous.orEmpty() else before
             val salt = if (isToday) (saved?.salt ?: 0) + (if (another) 1 else 0) else 0
+            val keeps = saved != null && isToday && !another
+            val isStopgap = saved != null && isStopgap(saved, libraryChanged)
+            if (keeps && !isStopgap && !lacksNew(saved!!, now)) return@withContext shown(saved)
+
             val songs = music.getListenableSongsOnce()
+            val remade = !keeps || (isStopgap && songs.isNotEmpty())
+            if (!remade && !lacksNew(saved!!, now)) return@withContext shown(saved)
             val builder = DailyMixBuilder(
                 songs = songs,
-                listens = stats.exportEventsForBackup().map { Listen(it.songId, it.timestamp, it.durationMs) },
+                listens = stats.exportEventsForBackup().map { Listen(it.songId, it.timestamp, it.durationMs) } + skipLog.all(),
                 liked = music.getFavoriteSongIdsOnce(),
                 previous = previous.toSet(),
                 hidden = hidden.keys,
@@ -110,8 +113,15 @@ class DailyMixRepository @Inject constructor(
                 salt = salt,
                 now = now,
             )
+            if (!remade) {
+                val new = builder.build(similarSongs(builder.seeds(SEEDS)) + accountSongs()).filter { it.reason == MixReason.NEW }
+                val more = saved!!.copy(songs = withNew(saved.songs, new.map(::save)), lookedAt = now)
+                write(more)
+                return@withContext shown(more)
+            }
+
             val localKind = if (builder.isPersonal) MixKind.PERSONAL else MixKind.LIBRARY
-            if (shown.isEmpty()) {
+            if (before.isEmpty()) {
                 builder.build(emptyList()).takeIf { it.isNotEmpty() }?.let { onDraft(TodaysMix(day, localKind, it)) }
             }
 
@@ -130,11 +140,25 @@ class DailyMixRepository @Inject constructor(
         }
     }
 
-    /** Keeps the mix but looks again when it came out short or without the new songs. */
-    private fun needsMore(saved: SavedMix, now: Long, libraryChanged: Boolean): Boolean {
-        if (saved.kind == MixKind.REQUESTED) return false
-        if (libraryChanged && saved.songs.size < FEW_SONGS) return true
-        return saved.songs.none { it.reason == MixReason.NEW } && now - saved.lookedAt > LOOK_AGAIN_MS
+    private suspend fun shown(saved: SavedMix): TodaysMix? = restore(saved).takeIf { it.picks.isNotEmpty() }
+
+    /** Made while there was little to choose from, as on the first start, before the library was read. */
+    private fun isStopgap(saved: SavedMix, libraryChanged: Boolean): Boolean = libraryChanged && saved.kind != MixKind.REQUESTED &&
+        (saved.songs.size < FEW_SONGS || saved.kind == MixKind.POPULAR || saved.kind == MixKind.ACCOUNT)
+
+    /** Made without a connection. The new songs are added later, and the rest stays as it is. */
+    private fun lacksNew(saved: SavedMix, now: Long): Boolean = saved.kind != MixKind.REQUESTED &&
+        saved.songs.none { it.reason == MixReason.NEW } && now - saved.lookedAt > LOOK_AGAIN_MS
+
+    /** Puts [new] where the songs are that matter least, without moving any other. */
+    private fun withNew(songs: List<SavedPick>, new: List<SavedPick>): List<SavedPick> {
+        val spare = songs.indices.filter { songs[it].reason == MixReason.LIBRARY }.reversed() +
+            songs.indices.filter { songs[it].reason == MixReason.FAMILIAR }.reversed()
+        val added = new.take(DailyMixBuilder.SIZE * 3 / 10)
+        val places = spare.take((songs.size + added.size - DailyMixBuilder.SIZE).coerceIn(0, added.size)).sorted()
+        val result = songs.toMutableList()
+        places.forEachIndexed { index, place -> result[place] = added[index] }
+        return result + added.drop(places.size)
     }
 
     /** Takes a song out, and keeps it out of the mixes of the coming weeks. */
