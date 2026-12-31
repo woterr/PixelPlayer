@@ -10,6 +10,7 @@ import android.nfc.cardemulation.CardEmulation
 import android.nfc.cardemulation.HostApduService
 import android.os.Build
 import android.os.Bundle
+import java.util.concurrent.Executors
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,12 +27,17 @@ class TapToShare(private val activity: Activity) {
     /** The activity must be in front. */
     fun start(link: String) {
         val nfc = adapter ?: return
-        offered = NdefMessage(NdefRecord.createUri(link)).toByteArray()
-        runCatching { CardEmulation.getInstance(nfc).setPreferredService(activity, service) }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            // Otherwise this phone may read the other one instead of being read.
-            runCatching {
-                nfc.setDiscoveryTechnology(activity, NfcAdapter.FLAG_READER_DISABLE, NfcAdapter.FLAG_LISTEN_KEEP)
+        val message = NdefMessage(NdefRecord.createUri(link)).toByteArray()
+        offered = message
+        nfcCalls.execute {
+            // Stopped again before its turn came.
+            if (offered !== message) return@execute
+            runCatching { CardEmulation.getInstance(nfc).setPreferredService(activity, service) }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                // Otherwise this phone may read the other one instead of being read.
+                runCatching {
+                    nfc.setDiscoveryTechnology(activity, NfcAdapter.FLAG_READER_DISABLE, NfcAdapter.FLAG_LISTEN_KEEP)
+                }
             }
         }
     }
@@ -39,13 +45,20 @@ class TapToShare(private val activity: Activity) {
     fun stop() {
         offered = null
         val nfc = adapter ?: return
-        runCatching { CardEmulation.getInstance(nfc).unsetPreferredService(activity) }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            runCatching { nfc.resetDiscoveryTechnology(activity) }
+        nfcCalls.execute {
+            // Shared again already, as when the link changed.
+            if (offered != null) return@execute
+            runCatching { CardEmulation.getInstance(nfc).unsetPreferredService(activity) }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                runCatching { nfc.resetDiscoveryTechnology(activity) }
+            }
         }
     }
 
     companion object {
+        /** The NFC service can take seconds to answer. One thread, so start and stop keep their order. */
+        private val nfcCalls = Executors.newSingleThreadExecutor { Thread(it, "tap-to-share").apply { isDaemon = true } }
+
         /** Null while nothing is shared, and other phones then find nothing here. */
         @Volatile
         internal var offered: ByteArray? = null

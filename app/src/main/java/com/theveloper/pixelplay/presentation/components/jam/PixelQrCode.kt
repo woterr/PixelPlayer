@@ -1,8 +1,8 @@
 package com.theveloper.pixelplay.presentation.components.jam
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,13 +12,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -29,6 +30,8 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** A QR matrix encoded once and drawn as crisp 1-module blocks. */
 class QrMatrix private constructor(
@@ -38,7 +41,7 @@ class QrMatrix private constructor(
     operator fun get(x: Int, y: Int): Boolean = bits[y * size + x]
 
     companion object {
-        fun encode(content: String, dimension: Int = 512): QrMatrix? = runCatching {
+        fun encode(content: String): QrMatrix? = runCatching {
             val hints = mapOf(
                 EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.H,
                 EncodeHintType.MARGIN to 2,
@@ -47,8 +50,9 @@ class QrMatrix private constructor(
             val matrix = QRCodeWriter().encode(
                 content,
                 BarcodeFormat.QR_CODE,
-                dimension,
-                dimension,
+                // The smallest there is: one pixel for each block.
+                0,
+                0,
                 hints,
             )
             val size = matrix.width
@@ -70,27 +74,35 @@ fun PixelQrCode(
     foreground: Color = MaterialTheme.colorScheme.onSurface,
     background: Color = MaterialTheme.colorScheme.surface,
 ) {
-    val matrix = remember(content) { QrMatrix.encode(content) }
-    Canvas(
+    // Encoding takes a moment, and the sheet it is in should not wait for it.
+    val matrix by produceState<QrMatrix?>(null, content) {
+        value = withContext(Dispatchers.Default) { QrMatrix.encode(content) }
+    }
+    Spacer(
         modifier = modifier
             .aspectRatio(1f)
-            .semantics { contentDescription = "Pixel Jam QR code" },
-    ) {
-        drawRect(background)
-        matrix ?: return@Canvas
-        val module = size.minDimension / matrix.size
-        val left = (size.width - module * matrix.size) / 2f
-        val top = (size.height - module * matrix.size) / 2f
-        for (y in 0 until matrix.size) {
-            for (x in 0 until matrix.size) {
-                if (matrix[x, y]) {
-                    drawRect(
-                        color = foreground,
-                        topLeft = Offset(left + x * module, top + y * module),
-                        size = Size(module + 0.35f, module + 0.35f),
-                    )
+            .semantics { contentDescription = "Pixel Jam QR code" }
+            .drawWithCache {
+                val code = matrix
+                val path = code?.toPath(size.minDimension / code.size)
+                onDrawBehind {
+                    drawRect(background)
+                    path?.let { drawPath(it, foreground) }
                 }
-            }
+            },
+    )
+}
+
+/** All blocks as one shape, those next to each other in a row joined. */
+private fun QrMatrix.toPath(module: Float): Path = Path().apply {
+    for (y in 0 until size) {
+        var x = 0
+        while (x < size) {
+            val start = x
+            while (x < size && get(x, y)) x++
+            // A bit of overlap, or hairlines show between the rows.
+            if (x > start) addRect(Rect(start * module, y * module, x * module, (y + 1) * module + 0.35f))
+            x++
         }
     }
 }
