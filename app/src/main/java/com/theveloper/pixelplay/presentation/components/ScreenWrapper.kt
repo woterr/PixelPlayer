@@ -1,5 +1,7 @@
 package com.theveloper.pixelplay.presentation.components
 
+import androidx.compose.runtime.CompositionLocalProvider
+import com.theveloper.pixelplay.ui.effects.LocalPageVisibility
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterExitState
@@ -12,7 +14,7 @@ import androidx.compose.animation.core.animateDp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.theveloper.pixelplay.ui.theme.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -218,7 +220,7 @@ fun ScreenWrapper(
             .blur(radius = if (shouldRunDepthEffects) animatedBlurRadius else 0.dp)
             .background(MaterialTheme.colorScheme.background)
     ) {
-        content()
+        CompositionLocalProvider(LocalPageVisibility provides animatedVisibilityScope) { content() }
 
         // Dim Layer Overlay
         Box(

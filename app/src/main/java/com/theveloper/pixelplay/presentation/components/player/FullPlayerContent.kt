@@ -1,5 +1,8 @@
 package com.theveloper.pixelplay.presentation.components.player
 
+import com.theveloper.pixelplay.ui.effects.rememberLikeBurst
+import com.theveloper.pixelplay.ui.effects.rememberButtonSqueeze
+import com.theveloper.pixelplay.ui.effects.likeBurst
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
@@ -48,7 +51,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -104,7 +106,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.theveloper.pixelplay.ui.theme.RoundedCornerShape
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.Slider
@@ -147,7 +149,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
+import com.theveloper.pixelplay.ui.theme.AbsoluteSmoothCornerShape
 import timber.log.Timber
 import java.util.Locale
 import kotlin.math.roundToLong
@@ -1236,8 +1238,8 @@ private fun FullPlayerControlsSection(
     onRepeatToggle: () -> Unit,
     onFavoriteToggle: () -> Unit
 ) {
-    val motionScheme = remember { MotionScheme.expressive() }
-    val controlSpatialSpec = remember { motionScheme.fastSpatialSpec<Float>() }
+    val motionScheme = MaterialTheme.motionScheme
+    val controlSpatialSpec = remember(motionScheme) { motionScheme.fastSpatialSpec<Float>() }
     val shouldDelay = loadingTweaks.delayAll || loadingTweaks.delayControls
 
     DelayedContent(
@@ -2661,13 +2663,16 @@ private fun BottomToggleRow(
     onFavoriteToggle: () -> Unit
 ) {
     val isFavorite = isFavoriteProvider()
+    val burst = rememberLikeBurst(LocalMaterialTheme.current)
+    val squeeze = rememberButtonSqueeze(3)
     val rowCorners = 60.dp
     val inactiveBg = LocalMaterialTheme.current.onSurface.copy(alpha = 0.07f)
     val inactiveContentColor = LocalMaterialTheme.current.onSurface
 
 
     Box(
-        modifier = modifier.background(
+        // The hearts start at the last of the three buttons.
+        modifier = modifier.likeBurst(burst, centerX = 5f / 6f).background(
             color = LocalMaterialTheme.current.surfaceContainerLowest.copy(alpha = 0.7f),
             shape = AbsoluteSmoothCornerShape(
                 cornerRadiusBL = rowCorners,
@@ -2701,10 +2706,10 @@ private fun BottomToggleRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val commonModifier = Modifier.weight(1f)
+            fun button(index: Int) = Modifier.weight(squeeze.weight(index)).then(squeeze.touch(index))
 
             ToggleSegmentButton(
-                modifier = commonModifier,
+                modifier = button(0),
                 active = isShuffleEnabled,
                 enabled = !isShuffleTransitionInProgress,
                 activeColor = LocalMaterialTheme.current.primaryFixed,
@@ -2723,7 +2728,7 @@ private fun BottomToggleRow(
                 else -> R.drawable.rounded_repeat_24
             }
             ToggleSegmentButton(
-                modifier = commonModifier,
+                modifier = button(1),
                 active = repeatActive,
                 activeColor = LocalMaterialTheme.current.secondaryFixed,
                 activeCornerRadius = rowCorners,
@@ -2735,14 +2740,17 @@ private fun BottomToggleRow(
                 contentDesc = "Repetir"
             )
             ToggleSegmentButton(
-                modifier = commonModifier,
+                modifier = button(2),
                 active = isFavorite,
                 activeColor = LocalMaterialTheme.current.tertiaryFixed,
                 activeCornerRadius = rowCorners,
                 activeContentColor = LocalMaterialTheme.current.onTertiaryFixed,
                 inactiveColor = inactiveBg,
                 inactiveContentColor = inactiveContentColor,
-                onClick = onFavoriteToggle,
+                onClick = {
+                    if (!isFavorite) burst.fire()
+                    onFavoriteToggle()
+                },
                 iconId = if (isFavorite) R.drawable.round_favorite_24 else R.drawable.rounded_favorite_24,
                 contentDesc = "Favorito"
             )

@@ -1,5 +1,20 @@
 package com.theveloper.pixelplay
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.platform.LocalConfiguration
+import com.theveloper.pixelplay.data.preferences.DesignEffect
+import com.theveloper.pixelplay.presentation.components.SideRail
+import kotlinx.coroutines.flow.runningFold
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.ui.geometry.Offset
+import com.theveloper.pixelplay.data.links.TapToShare
+import com.theveloper.pixelplay.ui.effects.connectedOutputs
+import com.theveloper.pixelplay.ui.effects.Ripples
+import com.theveloper.pixelplay.ui.effects.ripples
+import com.theveloper.pixelplay.ui.theme.AppDesign
 import android.nfc.NfcAdapter
 import com.theveloper.pixelplay.data.links.AppLink
 import com.theveloper.pixelplay.presentation.components.update.UpdatePrompt
@@ -50,7 +65,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.theveloper.pixelplay.ui.theme.RoundedCornerShape
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -199,6 +214,9 @@ class MainActivity : ComponentActivity() {
     lateinit var appLinkOpener: AppLinkOpener
 
     @Inject
+    lateinit var trackDownloadManager: com.theveloper.pixelplay.data.download.TrackDownloadManager
+
+    @Inject
     lateinit var spotifyClient: com.theveloper.pixelplay.data.playlist.imports.SpotifyClient
 
     @Inject
@@ -331,14 +349,16 @@ class MainActivity : ComponentActivity() {
                         label = "AppContentAlpha"
                     )
 
-                    LaunchedEffect(Unit) {
+                    LaunchedEffect(AppDesign.isLoaded) {
+                        // Otherwise the app would show up in the default colors for a moment.
+                        if (!AppDesign.isLoaded) return@LaunchedEffect
                         // Delay slightly to ensure first frame layout is done behind Splash
                         delay(100)
                         contentVisible = true
                     }
 
                     Surface(
-                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = contentAlpha }, 
+                        modifier = Modifier.fillMaxSize().ripples().graphicsLayer { alpha = contentAlpha },
                         color = MaterialTheme.colorScheme.background
                     ) {
                         if (showSetupScreen == null) {
@@ -406,6 +426,7 @@ class MainActivity : ComponentActivity() {
             } else {
                 playerViewModel.sendToast(getString(R.string.link_unknown))
             }
+            is AppLink.Theme -> _pendingNavigation.value = Screen.ThemeStudio.createRoute(link.code)
             is AppLink.Search -> {
                 playerViewModel.requestSearch(SearchRequest(query = link.query))
                 _pendingNavigation.value = Screen.Search.route
@@ -771,12 +792,19 @@ class MainActivity : ComponentActivity() {
                 Screen.RecentlyPlayed.route,
                 Screen.DeviceCapabilities.route,
                 Screen.EasterEgg.route,
-                Screen.WordDelimiterConfig.route
+                Screen.WordDelimiterConfig.route,
+                Screen.Automation.route,
+                Screen.PlaylistImport.route,
+                Screen.ThemeStudio.route,
+                Screen.Effects.route
             )
         }
-        val shouldHideNavigationBar by remember(currentRoute, isSearchBarActive) {
+        val hasSideRail = LocalConfiguration.current.smallestScreenWidthDp >= 600 && AppDesign.has(DesignEffect.SIDE_RAIL)
+        val shouldHideNavigationBar by remember(currentRoute, isSearchBarActive, hasSideRail) {
             derivedStateOf {
-                if (currentRoute == Screen.Search.route && isSearchBarActive) {
+                if (hasSideRail) {
+                    true
+                } else if (currentRoute == Screen.Search.route && isSearchBarActive) {
                     true
                 } else {
                     currentRoute?.let { route ->
@@ -896,6 +924,8 @@ class MainActivity : ComponentActivity() {
                 }
         }
 
+        RippleMoments()
+
         LaunchedEffect(userPreferencesRepository) {
             userPreferencesRepository.clearDeprecatedPlayerSheetPreference()
         }
@@ -923,8 +953,17 @@ class MainActivity : ComponentActivity() {
                 }
         ) {
 
+                Row(Modifier.fillMaxSize()) {
+                if (hasSideRail) {
+                    SideRail(
+                        navController = navController,
+                        items = commonNavItems,
+                        currentRoute = currentRoute,
+                        onSearchAgain = playerViewModel::onSearchNavIconDoubleTapped
+                    )
+                }
                 Scaffold(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
                 bottomBar = {
                     if (shouldRenderNavigationBar) {
                         val currentSongId by remember {
@@ -1109,7 +1148,7 @@ class MainActivity : ComponentActivity() {
                                 playerViewModel.playerContentExpansionFraction.value > 0.01f
                             }
                         }
-                        AnimatedVisibility(
+                        androidx.compose.animation.AnimatedVisibility(
                             visible = isExpandedOrExpanding,
                             enter = fadeIn(animationSpec = tween(durationMillis = 350)),
                             exit = fadeOut(animationSpec = tween(durationMillis = 350)),
@@ -1136,6 +1175,7 @@ class MainActivity : ComponentActivity() {
                             sheetCollapsedTargetY = sheetCollapsedTargetY,
                             collapsedStateHorizontalPadding = horizontalPadding,
                             hideMiniPlayer = shouldHideMiniPlayer,
+                            containerWidth = maxWidth,
                             containerHeight = containerHeight,
                             navController = navController,
                             isNavBarHidden = isNavBarEffectivelyHidden
@@ -1158,7 +1198,7 @@ class MainActivity : ComponentActivity() {
                             { playerViewModel.hideDismissUndoBar() }
                         }
 
-                        AnimatedVisibility(
+                        androidx.compose.animation.AnimatedVisibility(
                             visible = dismissUndoBarSlice.isVisible,
                             enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
                             exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
@@ -1190,10 +1230,35 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                }
             }
         }
 
         Trace.endSection()
+    }
+
+    /** Starts a ripple when something connects, arrives or has been handed over. */
+    @Composable
+    private fun RippleMoments() {
+        val context = LocalContext.current
+        val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(lifecycle) {
+            lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                launch { connectedOutputs(context).collect { Ripples.start() } }
+                // The first value is how things already are, not something that just happened.
+                launch { playerViewModel.isRemotePlaybackActive.drop(1).filter { it }.collect { Ripples.start() } }
+                launch { TapToShare.timesRead.drop(1).collect { Ripples.start(Offset(0.5f, 0f)) } }
+                launch {
+                    trackDownloadManager.downloads
+                        .map { all -> all.values.any { !it.isFinished && it.error == null } to all.values.count { it.isFinished } }
+                        .distinctUntilChanged()
+                        .runningFold(null as Triple<Boolean, Int, Boolean>?) { before, (busy, finished) ->
+                            Triple(busy, finished, before != null && before.first && !busy && finished > before.second)
+                        }
+                        .collect { if (it?.third == true) Ripples.start(Offset(0.5f, 1f)) }
+                }
+            }
+        }
     }
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)

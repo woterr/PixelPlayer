@@ -2,6 +2,13 @@
 
 package com.theveloper.pixelplay.presentation.screens
 
+import coil.request.ImageRequest
+import androidx.compose.ui.platform.LocalContext
+import com.theveloper.pixelplay.presentation.components.SplitPlayButton
+import com.theveloper.pixelplay.data.preferences.DesignEffect
+import com.theveloper.pixelplay.ui.theme.withPureBlack
+import com.theveloper.pixelplay.ui.theme.AppDesign
+import com.theveloper.pixelplay.ui.effects.sharedCover
 import com.theveloper.pixelplay.presentation.components.links.LinkShareButton
 import com.theveloper.pixelplay.presentation.navigation.navigateSafely
 import com.theveloper.pixelplay.presentation.navigation.navigateSafelyReplacing
@@ -138,7 +145,7 @@ fun AlbumDetailScreen(
     val albumColorScheme = remember(albumColorSchemePair, isDarkTheme, baseColorScheme) {
         albumColorSchemePair?.let { pair -> if (isDarkTheme) pair.dark else pair.light }
             ?: baseColorScheme
-    }
+    }.withPureBlack()
     var headerArtworkLoaded by remember(albumArtUri) { mutableStateOf(albumArtUri == null) }
     var themeRequestIssued by remember(albumArtUri) { mutableStateOf(albumArtUri == null) }
     LaunchedEffect(albumArtUri, headerArtworkLoaded, themeRequestIssued) {
@@ -312,6 +319,24 @@ fun AlbumDetailScreen(
                         ),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        if (songs.isEmpty() && uiState.isLoading) {
+                            item(key = "loading") {
+                                Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
+                                    ContainedLoadingIndicator()
+                                }
+                            }
+                        }
+                        if (songs.isNotEmpty() && AppDesign.has(DesignEffect.SPLIT_PLAY)) {
+                            item(key = "play") {
+                                SplitPlayButton(
+                                    onPlay = { playerViewModel.playSongs(songs, songs.first(), album.title) },
+                                    onShuffle = { playerViewModel.playSongsShuffled(songs, album.title, startAtZero = true) },
+                                    onPlayNext = { playerViewModel.addSelectedAsNext(songs) },
+                                    onAddToQueue = { playerViewModel.addSelectedToQueue(songs) },
+                                    modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+                                )
+                            }
+                        }
                         songsByDisc.forEach { (discNumber, discSongs) ->
                             if (songsByDisc.size > 1) {
                                 item(key = "disc_header_$discNumber") {
@@ -539,8 +564,15 @@ private fun SharedAlbumTopBarProbe(
 
     PixelPlayStatusBarStyle(color = fallbackStatusBarColor)
 
+    // Already in memory when the page was opened from the library, so there is a cover from the first frame.
+    val context = LocalContext.current
+    val smallCover = remember(context, album.albumArtUriString) {
+        ImageRequest.Builder(context).data(album.albumArtUriString).size(256).build()
+    }
+
     Box(
         modifier = Modifier
+            .sharedCover(album.id, corner = 0.dp)
             .fillMaxWidth()
             .height(headerHeight)
             .clipToBounds()
@@ -555,6 +587,7 @@ private fun SharedAlbumTopBarProbe(
                 crossfadeDurationMillis = 0,
                 alpha = expandedContentAlpha,
                 onState = onHeaderArtworkState,
+                placeholderModel = smallCover,
                 modifier = Modifier.fillMaxSize()
             )
             Box(

@@ -20,6 +20,7 @@ import com.theveloper.pixelplay.data.database.AlbumArtThemeEntity
 import com.theveloper.pixelplay.data.database.StoredColorSchemeValues
 import com.theveloper.pixelplay.data.database.toComposeColor
 import com.theveloper.pixelplay.utils.LocalArtworkUri
+import com.theveloper.pixelplay.ui.theme.AppDesign
 import com.theveloper.pixelplay.ui.theme.clearExtractedColorCache
 import com.theveloper.pixelplay.ui.theme.extractSeedColor
 import com.theveloper.pixelplay.ui.theme.generateColorSchemeFromSeed
@@ -29,6 +30,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -52,6 +54,7 @@ class ColorSchemeProcessor @Inject constructor(
     private val memoryCache = LruCache<String, ColorSchemePair>(20)
     private val processingMutex = Mutex()
     private val inProgressUris = mutableSetOf<String>()
+    private val contrast: Float get() = AppDesign.theme.contrast
 
     /**
      * Channel for queuing color scheme requests.
@@ -153,7 +156,8 @@ class ColorSchemeProcessor @Inject constructor(
                 bitmap.recycle()
                 generateColorSchemeFromSeed(
                     seedColor = seed,
-                    paletteStyle = paletteStyle
+                    paletteStyle = paletteStyle,
+                    contrast = contrast
                 )
             }
 
@@ -418,6 +422,11 @@ class ColorSchemeProcessor @Inject constructor(
             append(AlbumArtColorAccuracy.clamp(colorAccuracyLevel))
             append(CACHE_KEY_SEPARATOR)
             append(CACHE_ALGORITHM_VERSION)
+            if (contrast > 0f) {
+                append(CACHE_KEY_SEPARATOR)
+                append("contrast_")
+                append((contrast * 100).roundToInt())
+            }
         }
     }
 

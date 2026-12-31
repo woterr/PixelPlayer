@@ -103,7 +103,7 @@ import com.theveloper.pixelplay.ui.theme.GoogleSansRounded
 import android.content.res.Resources
 import kotlin.math.max
 import kotlin.math.min
-import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
+import com.theveloper.pixelplay.ui.theme.AbsoluteSmoothCornerShape
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import com.theveloper.pixelplay.R

@@ -1,6 +1,10 @@
 package com.theveloper.pixelplay.ui.theme
 
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -13,6 +17,7 @@ import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.theveloper.pixelplay.R
+import com.theveloper.pixelplay.data.preferences.DesignTheme
 
 
 private val montserrat = GoogleFont("Montserrat")
@@ -62,159 +67,164 @@ val ExpTitleTypography = Typography(
     )
 )
 
-// Google Sans Flex variable font with rounded axis for Google Sans Rounded-like appearance.
-private const val GoogleSansFlexRond = 100f
+/** The parts of the variable font the theme studio changes. */
+data class FontAxes(val weight: Int = 0, val width: Int = 100, val roundness: Int = 100)
 
+val DesignTheme.fontAxes: FontAxes get() = FontAxes(fontWeight, fontWidth, fontRoundness)
+
+/** Google Sans Flex. With its default axes it looks like Google Sans Rounded. */
 @OptIn(ExperimentalTextApi::class)
-val GoogleSansRounded = FontFamily(
-    androidx.compose.ui.text.font.Font(
-        resId = R.font.gflex_variable,
-        weight = FontWeight.Light,
-        variationSettings = FontVariation.Settings(
-            FontVariation.weight(FontWeight.Light.weight),
-            FontVariation.Setting("ROND", GoogleSansFlexRond)
+fun appFont(axes: FontAxes): FontFamily = FontFamily(
+    listOf(FontWeight.Light, FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map { weight ->
+        androidx.compose.ui.text.font.Font(
+            resId = R.font.gflex_variable,
+            weight = weight,
+            variationSettings = FontVariation.Settings(
+                FontVariation.weight((weight.weight + axes.weight).coerceIn(1, 1000)),
+                FontVariation.width(axes.width.toFloat()),
+                FontVariation.Setting("ROND", axes.roundness.toFloat()),
+            ),
         )
-    ),
-    androidx.compose.ui.text.font.Font(
-        resId = R.font.gflex_variable,
-        weight = FontWeight.Normal,
-        variationSettings = FontVariation.Settings(
-            FontVariation.weight(FontWeight.Normal.weight),
-            FontVariation.Setting("ROND", GoogleSansFlexRond)
-        )
-    ),
-    androidx.compose.ui.text.font.Font(
-        resId = R.font.gflex_variable,
-        weight = FontWeight.Medium,
-        variationSettings = FontVariation.Settings(
-            FontVariation.weight(FontWeight.Medium.weight),
-            FontVariation.Setting("ROND", GoogleSansFlexRond)
-        )
-    ),
-    androidx.compose.ui.text.font.Font(
-        resId = R.font.gflex_variable,
-        weight = FontWeight.SemiBold,
-        variationSettings = FontVariation.Settings(
-            FontVariation.weight(FontWeight.SemiBold.weight),
-            FontVariation.Setting("ROND", GoogleSansFlexRond)
-        )
-    ),
-    androidx.compose.ui.text.font.Font(
-        resId = R.font.gflex_variable,
-        weight = FontWeight.Bold,
-        variationSettings = FontVariation.Settings(
-            FontVariation.weight(FontWeight.Bold.weight),
-            FontVariation.Setting("ROND", GoogleSansFlexRond)
-        )
-    ),
+    }
 )
+
+/** The font in use. State, so text that names it directly follows the theme studio too. */
+var GoogleSansRounded: FontFamily by mutableStateOf(appFont(FontAxes()))
+    internal set
 
 // Tipografía - Usar fuentes amigables y modernas.
 // Considerar añadir fuentes personalizadas en res/font para un look más único.
-val Typography = Typography(
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+fun appTypography(font: FontFamily, boldHeadings: Boolean): Typography = Typography(
     displayLarge = TextStyle(
-        fontFamily = GoogleSansRounded,
+        fontFamily = font,
         fontWeight = FontWeight.Bold,
         fontSize = 48.sp,
         lineHeight = 56.sp,
         letterSpacing = 0.sp
     ),
     displayMedium = TextStyle(
-        fontFamily = GoogleSansRounded,
+        fontFamily = font,
         fontWeight = FontWeight.Bold,
         fontSize = 36.sp,
         lineHeight = 44.sp,
         letterSpacing = 0.sp
     ),
     displaySmall = TextStyle(
-        fontFamily = GoogleSansRounded,
+        fontFamily = font,
         fontWeight = FontWeight.Normal,
         fontSize = 30.sp,
         lineHeight = 38.sp,
         letterSpacing = 0.sp
     ),
     headlineLarge = TextStyle(
-        fontFamily = GoogleSansRounded,
+        fontFamily = font,
         fontWeight = FontWeight.SemiBold,
         fontSize = 32.sp,
         lineHeight = 40.sp,
         letterSpacing = 0.sp
     ),
     headlineMedium = TextStyle(
-        fontFamily = GoogleSansRounded,
+        fontFamily = font,
         fontWeight = FontWeight.SemiBold,
         fontSize = 28.sp,
         lineHeight = 36.sp,
         letterSpacing = 0.sp
     ),
     headlineSmall = TextStyle(
-        fontFamily = GoogleSansRounded,
+        fontFamily = font,
         fontWeight = FontWeight.SemiBold,
         fontSize = 24.sp,
         lineHeight = 32.sp,
         letterSpacing = 0.sp
     ),
     titleLarge = TextStyle(
-        fontFamily = GoogleSansRounded,
+        fontFamily = font,
         fontWeight = FontWeight.Normal,
         fontSize = 22.sp,
         lineHeight = 28.sp,
         letterSpacing = 0.sp
     ),
     titleMedium = TextStyle(
-        fontFamily = GoogleSansRounded,
+        fontFamily = font,
         fontWeight = FontWeight.Medium,
         fontSize = 18.sp,
         lineHeight = 24.sp,
         letterSpacing = 0.15.sp
     ),
     titleSmall = TextStyle(
-        fontFamily = GoogleSansRounded,
+        fontFamily = font,
         fontWeight = FontWeight.Medium,
         fontSize = 14.sp,
         lineHeight = 20.sp,
         letterSpacing = 0.1.sp
     ),
     bodyLarge = TextStyle(
-        fontFamily = GoogleSansRounded,
+        fontFamily = font,
         fontWeight = FontWeight.Normal,
         fontSize = 16.sp,
         lineHeight = 24.sp,
         letterSpacing = 0.5.sp
     ),
     bodyMedium = TextStyle(
-        fontFamily = GoogleSansRounded,
+        fontFamily = font,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 20.sp,
         letterSpacing = 0.25.sp
     ),
     bodySmall = TextStyle(
-        fontFamily = GoogleSansRounded,
+        fontFamily = font,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         letterSpacing = 0.4.sp
     ),
     labelLarge = TextStyle(
-        fontFamily = GoogleSansRounded,
+        fontFamily = font,
         fontWeight = FontWeight.Medium,
         fontSize = 16.sp,
         lineHeight = 20.sp,
         letterSpacing = 0.1.sp
     ),
     labelMedium = TextStyle(
-        fontFamily = GoogleSansRounded,
+        fontFamily = font,
         fontWeight = FontWeight.Medium,
         fontSize = 14.sp,
         lineHeight = 16.sp,
         letterSpacing = 0.5.sp
     ),
     labelSmall = TextStyle(
-        fontFamily = GoogleSansRounded,
+        fontFamily = font,
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 16.sp,
         letterSpacing = 0.5.sp
     )
-)
+).let { base ->
+    fun TextStyle.heavier() = copy(fontWeight = FontWeight(((fontWeight ?: FontWeight.Normal).weight + 200).coerceAtMost(700)))
+    val emphasized = base.copy(
+        displayLargeEmphasized = base.displayLarge.heavier(),
+        displayMediumEmphasized = base.displayMedium.heavier(),
+        displaySmallEmphasized = base.displaySmall.heavier(),
+        headlineLargeEmphasized = base.headlineLarge.heavier(),
+        headlineMediumEmphasized = base.headlineMedium.heavier(),
+        headlineSmallEmphasized = base.headlineSmall.heavier(),
+        titleLargeEmphasized = base.titleLarge.heavier(),
+        titleMediumEmphasized = base.titleMedium.heavier(),
+        titleSmallEmphasized = base.titleSmall.heavier(),
+        bodyLargeEmphasized = base.bodyLarge.heavier(),
+        bodyMediumEmphasized = base.bodyMedium.heavier(),
+        bodySmallEmphasized = base.bodySmall.heavier(),
+        labelLargeEmphasized = base.labelLarge.heavier(),
+        labelMediumEmphasized = base.labelMedium.heavier(),
+        labelSmallEmphasized = base.labelSmall.heavier(),
+    )
+    if (!boldHeadings) emphasized else emphasized.copy(
+        displaySmall = emphasized.displaySmallEmphasized,
+        headlineLarge = emphasized.headlineLargeEmphasized,
+        headlineMedium = emphasized.headlineMediumEmphasized,
+        headlineSmall = emphasized.headlineSmallEmphasized,
+        titleLarge = emphasized.titleLargeEmphasized,
+    )
+}

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MotionScheme
@@ -45,7 +46,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.theveloper.pixelplay.presentation.components.LocalMaterialTheme
 import kotlinx.coroutines.delay
-import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
+import com.theveloper.pixelplay.ui.theme.AbsoluteSmoothCornerShape
 
 private enum class PlaybackButtonType { NONE, PREVIOUS, PLAY_PAUSE, NEXT }
 
@@ -88,8 +89,8 @@ fun AnimatedPlaybackControls(
     val hapticFeedback = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
 
-    val motionScheme = remember { MotionScheme.expressive() }
-    val defaultSpatialDpSpec = remember { motionScheme.defaultSpatialSpec<Dp>() }
+    val motionScheme = MaterialTheme.motionScheme
+    val defaultSpatialDpSpec = remember(motionScheme) { motionScheme.defaultSpatialSpec<Dp>() }
 
     LaunchedEffect(lastClicked, clickTrigger) {
         if (lastClicked != null) {

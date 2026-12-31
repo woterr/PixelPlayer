@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Theme studio:** Settings → Appearance → Theme studio sets the app's color, palette, contrast, pure black, corner roundness, motion, font and cover shapes, with a live preview. Themes can be saved, and shared by QR code, link or by tapping phones.
+- **Effects:** Player colors that fade between songs, a cover shape for each song, flying hearts, rolling titles, covers that grow into the album page, springy touch, and a ripple when headphones or a speaker connect, a download finishes or a song is shared by tap. Each has a switch in Settings → Appearance → Effects and animations.
+- **New controls:** A play button with a menu on albums and playlists, a + menu for playlists in the library, player buttons that make room for the pressed one, wide tabs, and a side bar for tablets.
+- **Palette styles:** Rainbow, True Color, Close Match, Neutral, and Black & White.
+- **New settings are marked** with a dot until they have been seen.
 - **Automation:** Settings → Automation starts the last queue, liked songs or a playlist when a chosen Bluetooth device connects, with its own equalizer preset; a music alarm with repeat days, fade-in and snooze; and Wi-Fi downloads of liked songs and chosen playlists. Downloaded songs play from the phone.
 - **Tap to share:** With a share sheet open, hold another phone against this one to open the song, album, artist or playlist there.
 - **Dock mode:** A screensaver with the cover, controls and karaoke lyrics for charging stands and docked tablets.

@@ -1,5 +1,8 @@
 package com.theveloper.pixelplay.presentation.components
 
+import androidx.compose.ui.zIndex
+import com.theveloper.pixelplay.ui.effects.rememberLikeBurst
+import com.theveloper.pixelplay.ui.effects.likeBurst
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -34,7 +37,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.theveloper.pixelplay.ui.theme.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
@@ -91,7 +94,7 @@ import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.presentation.components.subcomps.AutoSizingTextToFill
 import com.theveloper.pixelplay.utils.formatDuration
 import com.theveloper.pixelplay.utils.shapes.RoundedStarShape
-import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
+import com.theveloper.pixelplay.ui.theme.AbsoluteSmoothCornerShape
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.theveloper.pixelplay.data.media.CoverArtUpdate
@@ -1172,6 +1175,7 @@ private fun Row1Actions(
         }
     }
 
+    val burst = rememberLikeBurst()
     val favoriteInteractionSource = remember { MutableInteractionSource() }
     val isFavoritePressed by favoriteInteractionSource.collectIsPressedAsState()
     var favoriteVisualPressed by remember { mutableStateOf(false) }
@@ -1297,6 +1301,8 @@ private fun Row1Actions(
             FilledIconButton(
                 modifier = Modifier
                     .weight(weightFavorite)
+                    .zIndex(1f)
+                    .likeBurst(burst)
                     .fillMaxHeight(),
                 onClick = {
                     if (clickPending) return@FilledIconButton
@@ -1307,6 +1313,7 @@ private fun Row1Actions(
                         kotlinx.coroutines.delay(180)
                         favoriteVisualPressed = false
                         clickPending = false
+                        if (!isFavorite) burst.fire()
                         onToggleFavorite()
                     }
                 },

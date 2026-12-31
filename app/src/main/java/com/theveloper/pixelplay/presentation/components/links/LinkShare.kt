@@ -1,5 +1,7 @@
 package com.theveloper.pixelplay.presentation.components.links
 
+import androidx.compose.ui.geometry.Offset
+import com.theveloper.pixelplay.ui.effects.Ripples
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -15,7 +17,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.theveloper.pixelplay.ui.theme.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -209,7 +211,10 @@ fun NfcWriteButton(link: String?, tapLink: String?, tapWebLink: String?) {
             writer.start(link) { outcome ->
                 activity.runOnUiThread {
                     result = outcome
-                    if (outcome == NfcTagWriter.Result.WRITTEN) writing = false
+                    if (outcome == NfcTagWriter.Result.WRITTEN) {
+                        writing = false
+                        Ripples.start(Offset(0.5f, 0f))
+                    }
                 }
             }
             onDispose { writer.stop() }

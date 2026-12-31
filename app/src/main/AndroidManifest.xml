@@ -97,6 +97,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="pixelplay" />
                 <data android:host="jam" />
+                <data android:host="theme" />
                 <data android:host="spotify" />
                 <data android:host="track" />
                 <data android:host="page" />
@@ -123,6 +124,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="pixelplay" />
                 <data android:host="jam" />
+                <data android:host="theme" />
                 <data android:host="track" />
                 <data android:host="page" />
                 <data android:host="playlist" />

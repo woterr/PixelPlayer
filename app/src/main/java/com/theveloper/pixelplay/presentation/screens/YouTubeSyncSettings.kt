@@ -14,12 +14,13 @@ import com.theveloper.pixelplay.data.youtube.sync.YouTubeLibrarySync.Status
 import com.theveloper.pixelplay.presentation.viewmodel.YouTubeSettingsViewModel
 
 @Composable
-internal fun YouTubeSyncSettings(viewModel: YouTubeSettingsViewModel) {
+internal fun YouTubeSyncSettings(viewModel: YouTubeSettingsViewModel, isNew: Boolean) {
     val syncLibrary by viewModel.syncLibrary.collectAsStateWithLifecycle()
     val syncHistory by viewModel.syncHistory.collectAsStateWithLifecycle()
     val status by viewModel.syncStatus.collectAsStateWithLifecycle()
 
     SwitchSettingItem(
+        isNew = isNew,
         title = stringResource(R.string.youtube_sync_library),
         subtitle = stringResource(R.string.youtube_sync_library_text),
         checked = syncLibrary,

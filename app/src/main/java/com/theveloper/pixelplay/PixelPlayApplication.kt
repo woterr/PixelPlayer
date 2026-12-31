@@ -64,6 +64,9 @@ class PixelPlayApplication : Application(), ImageLoaderFactory, Configuration.Pr
     lateinit var youTubeSyncScheduler: dagger.Lazy<com.theveloper.pixelplay.data.youtube.sync.YouTubeSyncScheduler>
 
     @Inject
+    lateinit var designPreferences: dagger.Lazy<com.theveloper.pixelplay.data.preferences.DesignPreferences>
+
+    @Inject
     lateinit var themeStateHolder: dagger.Lazy<ThemeStateHolder>
 
     @Inject
@@ -130,6 +133,7 @@ class PixelPlayApplication : Application(), ImageLoaderFactory, Configuration.Pr
         ProcessLifecycleOwner.get().lifecycle.addObserver(appLifecycleObserver)
         advancedPerformanceDiagnosticsController.get().start(startupScope)
 
+        com.theveloper.pixelplay.ui.theme.AppDesign.start(this, designPreferences.get(), startupScope)
         startupScope.launch { musicAlarmScheduler.get().scheduleAll() }
         autoDownloadScheduler.get().start(startupScope)
         youTubeSyncScheduler.get().start(startupScope)

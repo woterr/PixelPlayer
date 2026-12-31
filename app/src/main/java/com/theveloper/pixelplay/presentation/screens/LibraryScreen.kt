@@ -2,6 +2,13 @@
 
 package com.theveloper.pixelplay.presentation.screens
 
+import com.theveloper.pixelplay.ui.effects.CARD_CORNER
+import com.theveloper.pixelplay.data.preferences.DesignEffect
+import com.theveloper.pixelplay.ui.theme.AppDesign
+import com.theveloper.pixelplay.presentation.components.AddPlaylistMenu
+import com.theveloper.pixelplay.ui.effects.sharedCover
+import com.theveloper.pixelplay.ui.effects.pressBounce
+import com.theveloper.pixelplay.ui.effects.TappedAlbum
 import com.theveloper.pixelplay.presentation.navigation.navigateSafely
 import com.theveloper.pixelplay.presentation.navigation.navigateSafelyReplacing
 
@@ -47,7 +54,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.theveloper.pixelplay.ui.theme.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.filled.Album
@@ -213,7 +220,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
+import com.theveloper.pixelplay.ui.theme.AbsoluteSmoothCornerShape
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -1736,6 +1743,25 @@ fun LibraryScreen(
                     )
             ) {
 
+            }
+
+            if (currentTabId == LibraryTabId.PLAYLISTS && !isPlaylistSelectionMode && AppDesign.has(DesignEffect.ADD_MENU)) {
+                AddPlaylistMenu(
+                    onNew = { showCreatePlaylistDialog = true },
+                    onAi = {
+                        if (hasActiveAiProviderApiKey) {
+                            playerViewModel.clearAiPlaylistError()
+                            showCreateAiPlaylistDialog = true
+                        } else {
+                            Toast.makeText(context, context.getString(R.string.library_toast_set_ai_provider_api_key_first), Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onFile = { m3uImportLauncher.launch("audio/x-mpegurl") },
+                    onSpotify = { navController.navigateSafely(Screen.PlaylistImport.route) },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(bottom = bottomBarHeightDp + MiniPlayerHeight)
+                )
             }
         }
     }
@@ -3359,6 +3385,8 @@ fun AlbumGridItemRedesigned(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
+                .sharedCover(album.id, CARD_CORNER)
+                .pressBounce()
                 .scale(selectionScale)
                 .then(
                     if (isSelected) {
@@ -3377,6 +3405,7 @@ fun AlbumGridItemRedesigned(
                         if (isSelectionMode) {
                             onSelectionToggle()
                         } else {
+                            TappedAlbum.set(album)
                             onClick()
                         }
                     },
@@ -3402,6 +3431,8 @@ fun AlbumGridItemRedesigned(
                             // Reducido el tamaño para mejorar el rendimiento del scroll, como se sugiere en el informe.
                             // ContentScale.Crop se encargará de ajustar la imagen al aspect ratio.
                             targetSize = Size(256, 256),
+                            // The album page shares this bitmap from the cache.
+                            allowHardware = true,
                             modifier = Modifier
                                 .aspectRatio(3f / 2f)
                                 .fillMaxSize(),
@@ -3625,6 +3656,8 @@ fun AlbumListItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(88.dp)
+                .sharedCover(album.id, CARD_CORNER)
+                .pressBounce()
                 .scale(selectionScale)
                 .then(
                     if (isSelected) {
@@ -3643,6 +3676,7 @@ fun AlbumListItem(
                         if (isSelectionMode) {
                             onSelectionToggle()
                         } else {
+                            TappedAlbum.set(album)
                             onClick()
                         }
                     },
@@ -3667,7 +3701,10 @@ fun AlbumListItem(
                             contentDescription = stringResource(R.string.common_album_art_for_title, album.title),
                             contentScale = ContentScale.Crop,
                             targetSize = Size(256, 256),
-                            modifier = Modifier.fillMaxSize(),
+                            // The album page shares this bitmap from the cache.
+                            allowHardware = true,
+                            modifier = Modifier
+                                .fillMaxSize(),
                             onState = { state ->
                                 isLoadingImage = state is AsyncImagePainter.State.Loading
                             }

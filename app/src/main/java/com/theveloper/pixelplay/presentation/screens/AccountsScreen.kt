@@ -2,6 +2,9 @@
 
 package com.theveloper.pixelplay.presentation.screens
 
+import com.theveloper.pixelplay.data.preferences.NewSettings
+import com.theveloper.pixelplay.presentation.viewmodel.hasNew
+import com.theveloper.pixelplay.presentation.viewmodel.DesignViewModel
 import androidx.compose.material.icons.rounded.UploadFile
 import android.content.Context
 import android.content.Intent
@@ -90,7 +93,7 @@ import com.theveloper.pixelplay.presentation.viewmodel.ExternalAccountUiModel
 import com.theveloper.pixelplay.presentation.viewmodel.ExternalServiceAccount
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
-import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
+import com.theveloper.pixelplay.ui.theme.AbsoluteSmoothCornerShape
 
 @Composable
 fun AccountsScreen(
@@ -100,8 +103,10 @@ fun AccountsScreen(
     onOpenNavidromeDashboard: () -> Unit = {},
     onOpenJellyfinDashboard: () -> Unit = {},
     onOpenImport: () -> Unit = {},
-    viewModel: AccountsViewModel = hiltViewModel()
+    viewModel: AccountsViewModel = hiltViewModel(),
+    designViewModel: DesignViewModel = hiltViewModel()
 ) {
+    val seen by designViewModel.seen.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -201,7 +206,11 @@ fun AccountsScreen(
                             tint = MaterialTheme.colorScheme.secondary,
                         )
                     },
-                    onClick = onOpenImport,
+                    isNew = seen.hasNew(NewSettings.PLAYLIST_IMPORT),
+                    onClick = {
+                        designViewModel.markSeen(setOf(NewSettings.PLAYLIST_IMPORT))
+                        onOpenImport()
+                    },
                 )
             }
 

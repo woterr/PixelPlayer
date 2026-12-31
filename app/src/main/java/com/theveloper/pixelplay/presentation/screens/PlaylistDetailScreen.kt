@@ -1,5 +1,10 @@
 package com.theveloper.pixelplay.presentation.screens
 
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import com.theveloper.pixelplay.presentation.components.PlayMenu
+import com.theveloper.pixelplay.data.preferences.DesignEffect
+import com.theveloper.pixelplay.ui.theme.AppDesign
+import com.theveloper.pixelplay.ui.effects.rememberButtonSqueeze
 import com.theveloper.pixelplay.presentation.navigation.navigateSafely
 import com.theveloper.pixelplay.presentation.navigation.navigateSafelyReplacing
 
@@ -35,7 +40,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.theveloper.pixelplay.ui.theme.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -138,7 +143,7 @@ import com.theveloper.pixelplay.ui.theme.GoogleSansRounded
 import com.theveloper.pixelplay.presentation.viewmodel.PlaylistSongsOrderMode
 import com.theveloper.pixelplay.utils.formatSongCount
 import com.theveloper.pixelplay.utils.formatTotalDuration
-import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
+import com.theveloper.pixelplay.ui.theme.AbsoluteSmoothCornerShape
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import com.theveloper.pixelplay.presentation.components.LibrarySortBottomSheet
@@ -359,6 +364,7 @@ fun PlaylistDetailScreen(
             ) {
                 val actionButtonsHeight = 42.dp
                 val playbackControlBottomPadding = if (isFolderPlaylist) 8.dp else 6.dp
+                val squeeze = rememberButtonSqueeze(2)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -379,7 +385,8 @@ fun PlaylistDetailScreen(
                             }
                         },
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(squeeze.weight(0))
+                            .then(squeeze.touch(0))
                             .height(76.dp),
                         enabled = localReorderableSongs.isNotEmpty(),
                         shape = AbsoluteSmoothCornerShape(
@@ -408,6 +415,33 @@ fun PlaylistDetailScreen(
                                 lineHeight = 20.sp
                             )
                     }
+                    if (AppDesign.has(DesignEffect.SPLIT_PLAY)) {
+                        var menuOpen by remember { mutableStateOf(false) }
+                        Box {
+                            Button(
+                                onClick = { menuOpen = true },
+                                modifier = Modifier
+                                    .width(44.dp)
+                                    .height(76.dp),
+                                enabled = localReorderableSongs.isNotEmpty(),
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(0.dp),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = stringResource(R.string.split_play_more)
+                                )
+                            }
+                            PlayMenu(
+                                open = menuOpen,
+                                onDismiss = { menuOpen = false },
+                                // Shuffle has its own button next to this one.
+                                onShuffle = null,
+                                onPlayNext = { playerViewModel.addSelectedAsNext(localReorderableSongs) },
+                                onAddToQueue = { playerViewModel.addSelectedToQueue(localReorderableSongs) },
+                            )
+                        }
+                    }
                     FilledTonalButton(
                         onClick = {
                             if (localReorderableSongs.isNotEmpty()) {
@@ -420,7 +454,8 @@ fun PlaylistDetailScreen(
                             }
                         },
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(squeeze.weight(1))
+                            .then(squeeze.touch(1))
                             .height(76.dp),
                         enabled = localReorderableSongs.isNotEmpty(),
                         shape = AbsoluteSmoothCornerShape(

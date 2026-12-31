@@ -1,5 +1,7 @@
 package com.theveloper.pixelplay.presentation.viewmodel
 
+import androidx.compose.runtime.snapshotFlow
+import com.theveloper.pixelplay.ui.theme.AppDesign
 import android.net.Uri
 import android.content.ComponentCallbacks2
 import android.os.Trace
@@ -34,6 +36,7 @@ class ThemeStateHolder @Inject constructor(
     private var currentPaletteStyle: AlbumArtPaletteStyle = AlbumArtPaletteStyle.default
     @Volatile
     private var currentPaletteAccuracy: Int = AlbumArtColorAccuracy.DEFAULT
+    private var currentContrast = 0f
 
     private val _currentAlbumArtColorSchemePair = MutableStateFlow<ColorSchemePair?>(null)
     val currentAlbumArtColorSchemePair: StateFlow<ColorSchemePair?> = _currentAlbumArtColorSchemePair.asStateFlow()
@@ -65,10 +68,15 @@ class ThemeStateHolder @Inject constructor(
         scope.launch {
             combine(
                 themePreferencesRepository.albumArtPaletteStyleFlow,
-                themePreferencesRepository.albumArtColorAccuracyFlow
-            ) { style, accuracy -> style to accuracy }
-                .collect { (style, accuracy) ->
-                    val paletteChanged =
+                themePreferencesRepository.albumArtColorAccuracyFlow,
+                snapshotFlow { AppDesign.theme.contrast }
+            ) { style, accuracy, contrast -> Triple(style, accuracy, contrast) }
+                .collect { (style, accuracy, contrast) ->
+                    val contrastChanged = currentContrast != contrast
+                    // Pages opened from now on ask again and get the new contrast.
+                    if (contrastChanged) individualAlbumColorSchemes.clear()
+                    currentContrast = contrast
+                    val paletteChanged = contrastChanged ||
                         currentPaletteStyle != style || currentPaletteAccuracy != accuracy
                     currentPaletteStyle = style
                     currentPaletteAccuracy = accuracy

@@ -88,3 +88,9 @@ Written lyrics use [Whisper](https://github.com/openai/whisper) small by OpenAI,
 MIT License, in the ONNX export by onnx-community. Both are downloaded on first use.
 They run on [ONNX Runtime](https://github.com/microsoft/onnxruntime) by Microsoft, licensed under
 the MIT License.
+
+## AirSync
+
+The ripple in `app/src/main/java/com/theveloper/pixelplay/ui/effects/LiquidRipple.kt` is adapted
+from `LiquidRippleModifier.kt` in AirSync for Android by sameerasw, licensed under the
+[Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/). That file stays under the same license.

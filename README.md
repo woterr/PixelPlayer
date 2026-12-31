@@ -42,6 +42,8 @@
 - **Material You** - Dynamic color theming that adapts to your wallpaper
 - **Smooth Animations** - Fluid transitions and micro-interactions
 - **Customizable UI** - Adjustable corner radius and navigation bar settings
+- **Theme Studio** - Colors, contrast, corners, motion, font and cover shapes, with presets to save and share by QR code or tap
+- **Effects** - Growing covers, fading player colors, ripples, flying hearts and more, each with its own switch
 - **Dark/Light Theme** - Automatic or manual theme switching
 - **Album Art Colors** - Dynamic color extraction from album artwork
 

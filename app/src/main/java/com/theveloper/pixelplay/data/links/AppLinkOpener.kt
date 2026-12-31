@@ -43,7 +43,7 @@ class AppLinkOpener @Inject constructor(
 ) {
     /** Null when the thing does not exist (any more). Throws when YouTube cannot be reached. */
     suspend fun open(link: AppLink): LinkTarget? = when (link) {
-        is AppLink.Jam, is AppLink.Search -> null
+        is AppLink.Jam, is AppLink.Search, is AppLink.Theme -> null
         is AppLink.Track -> youTube.song(link.videoId)?.let { LinkTarget.Play(listOf(it)) }
         is AppLink.Handle -> youTube.browseIdOf(link.handle)?.let { openPage(it, play = false) }
         is AppLink.Page -> openPage(link.browseId, link.play)

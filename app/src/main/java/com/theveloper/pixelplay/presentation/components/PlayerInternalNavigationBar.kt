@@ -1,5 +1,11 @@
 package com.theveloper.pixelplay.presentation.components
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.NavigationItemIconPosition
+import androidx.compose.material3.ShortNavigationBarItem
+import com.theveloper.pixelplay.data.preferences.DesignEffect
+import com.theveloper.pixelplay.ui.theme.AppDesign
 import com.theveloper.pixelplay.presentation.navigation.navigateToTopLevelSafely
 
 import android.os.SystemClock
@@ -87,6 +93,7 @@ internal fun resolveNavBarOccupiedHeight(
     compactMode: Boolean
 ): Dp = resolveNavBarContentHeight(compactMode) + systemNavBarInset
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PlayerInternalNavigationItemsRow(
     navController: NavHostController,
@@ -201,6 +208,21 @@ private fun PlayerInternalNavigationItemsRow(
                         lastSearchTapTimestamp = 0L
                     }
                 }
+            }
+            if (!compactMode && AppDesign.has(DesignEffect.WIDE_TABS)) {
+                ShortNavigationBarItem(
+                    selected = isSelected,
+                    onClick = onClickLambda,
+                    icon = {
+                        // The name is right beside it.
+                        Icon(painter = painterResource(id = iconPainterResId), contentDescription = null)
+                    },
+                    label = { Text(localizedLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier.weight(1f),
+                    enabled = currentRoute != null,
+                    iconPosition = NavigationItemIconPosition.Start
+                )
+                return@forEach
             }
             CustomNavigationBarItem(
                 modifier = Modifier.weight(1f),

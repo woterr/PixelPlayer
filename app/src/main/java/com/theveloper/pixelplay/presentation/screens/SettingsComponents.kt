@@ -1,5 +1,8 @@
 package com.theveloper.pixelplay.presentation.screens
 
+import androidx.compose.foundation.layout.wrapContentSize
+import com.theveloper.pixelplay.presentation.components.NewDot
+import com.theveloper.pixelplay.ui.effects.pressBounce
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -25,7 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.theveloper.pixelplay.ui.theme.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Refresh
@@ -107,12 +110,14 @@ fun SettingsItem(
         subtitle: String,
         leadingIcon: @Composable () -> Unit,
         trailingIcon: @Composable () -> Unit = {},
+        isNew: Boolean = false,
         onClick: () -> Unit
 ) {
     Surface(
             color = MaterialTheme.colorScheme.surfaceContainer,
             modifier =
                     Modifier.fillMaxWidth()
+                            .pressBounce(depth = 0.02f)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable(onClick = onClick)
     ) {
@@ -145,6 +150,7 @@ fun SettingsItem(
                 trailingIcon()
             }
         }
+        CornerDot(isNew)
     }
 }
 
@@ -155,7 +161,8 @@ fun SwitchSettingItem(
         checked: Boolean,
         onCheckedChange: (Boolean) -> Unit,
         leadingIcon: @Composable (() -> Unit)? = null,
-        enabled: Boolean = true
+        enabled: Boolean = true,
+        isNew: Boolean = false
 ) {
     val view = LocalView.current
     val appHapticsConfig = LocalAppHapticsConfig.current
@@ -232,6 +239,7 @@ fun SwitchSettingItem(
                 )
             )
         }
+        CornerDot(isNew)
     }
 }
 
@@ -1013,4 +1021,10 @@ fun AiSystemPromptItem(
             }
         }
     }
+}
+
+/** For the top corner of a settings row, as a second child of its Surface. */
+@Composable
+internal fun CornerDot(visible: Boolean) {
+    NewDot(visible, Modifier.wrapContentSize(Alignment.TopEnd).padding(10.dp))
 }

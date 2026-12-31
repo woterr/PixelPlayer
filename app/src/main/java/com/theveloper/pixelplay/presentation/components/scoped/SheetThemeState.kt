@@ -1,5 +1,7 @@
 package com.theveloper.pixelplay.presentation.components.scoped
 
+import com.theveloper.pixelplay.data.preferences.DesignEffect
+import com.theveloper.pixelplay.ui.theme.AppDesign
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -119,21 +121,14 @@ internal fun rememberSheetThemeState(
         systemColorScheme = systemColorScheme
     )
 
-    val rawMiniPlayerScheme = resolvePlayerSheetTargetScheme(
-        isAlbumArtTheme = isAlbumArtTheme,
-        hasAlbumArt = hasAlbumArt,
-        currentSongActiveScheme = currentSongActiveScheme,
-        lastAlbumScheme = lastAlbumSchemeSnapshot,
-        systemColorScheme = systemColorScheme
-    )
-
     // --- Batch Color Animation ---
     // Instead of 34×2 = 68 independent animateColorAsState (one Spring coroutine each),
     // we use a single Animatable<Float> progress [0,1] that interpolates between the
     // previous and the new target ColorScheme manually. This reduces per-frame State reads
     // from 68 → 0 (the lerp runs during the Animatable tick, not during recomposition).
     val albumColorScheme = rememberBatchAnimatedColorScheme(rawAlbumColorScheme)
-    val miniPlayerScheme = rememberBatchAnimatedColorScheme(rawMiniPlayerScheme)
+    // Both players show the same colors, so they share one animation.
+    val miniPlayerScheme = albumColorScheme
 
     val miniAppearProgress = remember { Animatable(0f) }
     LaunchedEffect(currentSong?.id) {
@@ -194,7 +189,11 @@ private fun rememberBatchAnimatedColorScheme(target: ColorScheme): ColorScheme {
             targetValue = 1f,
             // Snappier than the old StiffnessLow so the palette resolves in step with the
             // (now faster) carousel skip animation instead of trailing behind it.
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+            animationSpec = if (AppDesign.has(DesignEffect.COLOR_FADE)) {
+                tween(durationMillis = 900, easing = FastOutSlowInEasing)
+            } else {
+                spring(stiffness = Spring.StiffnessMediumLow)
+            }
         )
     }
 

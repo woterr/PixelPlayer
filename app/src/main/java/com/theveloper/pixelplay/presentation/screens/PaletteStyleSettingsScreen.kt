@@ -1,5 +1,6 @@
 package com.theveloper.pixelplay.presentation.screens
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -24,7 +25,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.theveloper.pixelplay.ui.theme.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -221,6 +222,7 @@ fun PaletteStyleSettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
                             .padding(top = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -229,7 +231,7 @@ fun PaletteStyleSettingsScreen(
                                 scheme = styleSchemes[style] ?: previewScheme,
                                 selected = style == pendingStyle,
                                 onClick = { pendingStyle = style },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.size(64.dp)
                             )
                         }
                     }
@@ -732,17 +734,27 @@ private fun albumArtPaletteStyleDescription(style: AlbumArtPaletteStyle): String
             AlbumArtPaletteStyle.VIBRANT -> R.string.settings_palette_style_vibrant_desc
             AlbumArtPaletteStyle.EXPRESSIVE -> R.string.settings_palette_style_expressive_desc
             AlbumArtPaletteStyle.FRUIT_SALAD -> R.string.settings_palette_style_fruit_salad_desc
+            AlbumArtPaletteStyle.RAINBOW -> R.string.settings_palette_style_rainbow_desc
+            AlbumArtPaletteStyle.FIDELITY -> R.string.settings_palette_style_fidelity_desc
+            AlbumArtPaletteStyle.CONTENT -> R.string.settings_palette_style_content_desc
+            AlbumArtPaletteStyle.NEUTRAL -> R.string.settings_palette_style_neutral_desc
+            AlbumArtPaletteStyle.MONOCHROME -> R.string.settings_palette_style_monochrome_desc
         }
     )
 
 @Composable
-private fun albumArtPaletteStyleLabel(style: AlbumArtPaletteStyle): String =
+internal fun albumArtPaletteStyleLabel(style: AlbumArtPaletteStyle): String =
     stringResource(
         when (style) {
             AlbumArtPaletteStyle.TONAL_SPOT -> R.string.settings_palette_style_tonal_spot
             AlbumArtPaletteStyle.VIBRANT -> R.string.settings_palette_style_vibrant
             AlbumArtPaletteStyle.EXPRESSIVE -> R.string.settings_palette_style_expressive
             AlbumArtPaletteStyle.FRUIT_SALAD -> R.string.settings_palette_style_fruit_salad
+            AlbumArtPaletteStyle.RAINBOW -> R.string.settings_palette_style_rainbow
+            AlbumArtPaletteStyle.FIDELITY -> R.string.settings_palette_style_fidelity
+            AlbumArtPaletteStyle.CONTENT -> R.string.settings_palette_style_content
+            AlbumArtPaletteStyle.NEUTRAL -> R.string.settings_palette_style_neutral
+            AlbumArtPaletteStyle.MONOCHROME -> R.string.settings_palette_style_monochrome
         }
     )
 

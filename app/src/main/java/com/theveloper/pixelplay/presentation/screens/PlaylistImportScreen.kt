@@ -1,5 +1,7 @@
 package com.theveloper.pixelplay.presentation.screens
 
+import androidx.compose.runtime.LaunchedEffect
+import com.theveloper.pixelplay.ui.effects.Ripples
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -70,6 +72,11 @@ fun PlaylistImportScreen(onBack: () -> Unit, viewModel: PlaylistImportViewModel 
     var typedId by rememberSaveable { mutableStateOf<String?>(null) }
     var chosen by remember { mutableStateOf(emptySet<String>()) }
     val busy = state is PlaylistImporter.State.Working
+    var wasBusy by remember { mutableStateOf(false) }
+    LaunchedEffect(state) {
+        if (wasBusy && state is PlaylistImporter.State.Finished) Ripples.start()
+        wasBusy = busy
+    }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { file ->
         file?.let(viewModel::importFile)

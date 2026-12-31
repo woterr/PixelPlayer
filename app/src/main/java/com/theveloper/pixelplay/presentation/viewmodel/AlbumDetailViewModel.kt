@@ -1,5 +1,6 @@
 package com.theveloper.pixelplay.presentation.viewmodel
 
+import com.theveloper.pixelplay.ui.effects.TappedAlbum
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -48,6 +49,7 @@ class AlbumDetailViewModel @Inject constructor(
         if (albumIdString != null) {
             val albumId = albumIdString.toLongOrNull()
             if (albumId != null) {
+                TappedAlbum.take(albumId)?.let { tapped -> _uiState.value = AlbumDetailUiState(album = tapped, isLoading = true) }
                 loadAlbumData(albumId)
             } else {
                 _uiState.update { it.copy(error = context.getString(R.string.album_detail_invalid_id), isLoading = false) }

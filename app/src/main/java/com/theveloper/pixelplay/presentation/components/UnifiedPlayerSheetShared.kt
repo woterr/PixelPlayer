@@ -2,6 +2,26 @@
 
 package com.theveloper.pixelplay.presentation.components
 
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.RectangleShape
+import com.theveloper.pixelplay.presentation.components.player.styles.rememberDieCut
+import com.theveloper.pixelplay.presentation.components.player.styles.morphClip
+import com.theveloper.pixelplay.data.preferences.DesignEffect
+import com.theveloper.pixelplay.ui.theme.RoundedCornerShape
+import com.theveloper.pixelplay.ui.theme.AppDesign
+import com.theveloper.pixelplay.ui.effects.shape
+import com.theveloper.pixelplay.ui.effects.SongCuts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -60,6 +80,7 @@ fun getNavigationBarHeight(): Dp {
     return sanitizeNavigationBarBottomInset(insets.calculateBottomPadding())
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun MiniPlayerContentInternal(
     song: Song,
@@ -74,6 +95,11 @@ internal fun MiniPlayerContentInternal(
 ) {
     val hapticFeedback = LocalHapticFeedback.current
     val controlsEnabled = !isCastConnecting && !isPreparingPlayback
+    val playCorner = animateFloatAsState(
+        targetValue = if (isPlaying && AppDesign.has(DesignEffect.PLAY_MORPH)) 28f else 50f,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "miniPlayCorner"
+    )
 
     val previousInteraction = remember { MutableInteractionSource() }
     val playPauseInteraction = remember { MutableInteractionSource() }
@@ -88,14 +114,21 @@ internal fun MiniPlayerContentInternal(
         verticalAlignment = Alignment.CenterVertically
     ) {
         val albumArtModel = song.albumArtUriString?.takeIf { it.isNotBlank() }
+        val cut = rememberDieCut(song.id, SongCuts)
+        val coverShape = AppDesign.theme.cover.shape() ?: CircleShape
+        val hasSongShapes = AppDesign.has(DesignEffect.SONG_SHAPES)
         Box(contentAlignment = Alignment.Center) {
             key(song.id) {
                 SmartImage(
                     model = albumArtModel,
                     contentDescription = "Carátula de ${song.title}",
-                    shape = CircleShape,
+                    shape = RectangleShape,
                     targetSize = Size(150, 150),
-                    modifier = Modifier.size(44.dp),
+                    modifier = Modifier
+                        .size(44.dp)
+                        .then(if (hasSongShapes) Modifier.morphClip({ cut.morph }, { cut.progress.value }) else Modifier.clip(coverShape))
+                        // Keeps the shape while the next cover loads.
+                        .background(LocalMaterialTheme.current.onPrimaryContainer.copy(alpha = 0.12f)),
                     placeholderModel = if (albumArtModel?.startsWith("telegram_art") == true) {
                         "$albumArtModel?quality=thumb"
                     } else null
@@ -130,22 +163,28 @@ internal fun MiniPlayerContentInternal(
                 color = LocalMaterialTheme.current.onPrimaryContainer.copy(alpha = 0.7f)
             )
 
-            AutoScrollingText(
-                text = when {
+            RollingText(
+                when {
                     isCastConnecting -> "Connecting to device…"
                     isPreparingPlayback -> "Preparing playback…"
                     else -> song.title
-                },
-                style = titleStyle,
-                gradientEdgeColor = LocalMaterialTheme.current.primaryContainer,
-                canScroll = canScroll
-            )
-            AutoScrollingText(
-                text = if (isPreparingPlayback) "Loading audio…" else song.displayArtist,
-                style = artistStyle,
-                gradientEdgeColor = LocalMaterialTheme.current.primaryContainer,
-                canScroll = canScroll
-            )
+                }
+            ) { text ->
+                AutoScrollingText(
+                    text = text,
+                    style = titleStyle,
+                    gradientEdgeColor = LocalMaterialTheme.current.primaryContainer,
+                    canScroll = canScroll
+                )
+            }
+            RollingText(if (isPreparingPlayback) "Loading audio…" else song.displayArtist) { text ->
+                AutoScrollingText(
+                    text = text,
+                    style = artistStyle,
+                    gradientEdgeColor = LocalMaterialTheme.current.primaryContainer,
+                    canScroll = canScroll
+                )
+            }
         }
         Spacer(modifier = Modifier.width(8.dp))
 
@@ -177,7 +216,11 @@ internal fun MiniPlayerContentInternal(
         Box(
             modifier = Modifier
                 .size(36.dp)
-                .clip(CircleShape)
+                .graphicsLayer {
+                    clip = true
+                    // Percent: round while paused, a soft square while playing.
+                    shape = RoundedCornerShape(playCorner.value.roundToInt().coerceIn(0, 50))
+                }
                 .background(LocalMaterialTheme.current.primary)
                 .clickable(
                     interactionSource = playPauseInteraction,
@@ -219,4 +262,21 @@ internal fun MiniPlayerContentInternal(
             )
         }
     }
+}
+
+/** New text comes up from below while the old one leaves at the top. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun RollingText(text: String, content: @Composable (String) -> Unit) {
+    if (!AppDesign.has(DesignEffect.TITLE_ROLL)) return content(text)
+    val move = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    AnimatedContent(
+        targetState = text,
+        transitionSpec = {
+            (slideInVertically(move) { it } + fadeIn(fade)) togetherWith (slideOutVertically(move) { -it } + fadeOut(fade)) using
+                SizeTransform(clip = true)
+        },
+        label = "rollingText"
+    ) { content(it) }
 }

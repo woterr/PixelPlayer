@@ -1,5 +1,8 @@
 package com.theveloper.pixelplay.presentation.components.subcomps
 
+import com.theveloper.pixelplay.ui.theme.AppDesign
+import com.theveloper.pixelplay.ui.effects.shape
+import com.theveloper.pixelplay.ui.effects.pressBounce
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -19,7 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.theveloper.pixelplay.ui.theme.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.MoreVert
@@ -150,8 +153,9 @@ fun EnhancedSongListItem(
         }
     }
 
-    val albumShape = remember(animatedAlbumCornerRadius) {
-        RoundedCornerShape(animatedAlbumCornerRadius)
+    val chosenCoverShape = AppDesign.theme.cover.shape()
+    val albumShape = remember(animatedAlbumCornerRadius, chosenCoverShape) {
+        chosenCoverShape ?: RoundedCornerShape(animatedAlbumCornerRadius)
     }
 
     val colors = MaterialTheme.colorScheme
@@ -241,6 +245,7 @@ fun EnhancedSongListItem(
         Surface(
             modifier = modifier
                 .fillMaxWidth()
+                .pressBounce(depth = 0.025f)
                 .scale(selectionScale)
                 .clip(surfaceShape)
                 .then(
@@ -283,7 +288,7 @@ fun EnhancedSongListItem(
                     Box(
                         modifier = Modifier
                             .size(albumArtSize)
-                            .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant, chosenCoverShape ?: CircleShape)
                     ) {
                         SmartImage(
                             model = song.albumArtUriString,

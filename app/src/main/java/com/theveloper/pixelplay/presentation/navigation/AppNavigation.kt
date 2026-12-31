@@ -1,5 +1,13 @@
 package com.theveloper.pixelplay.presentation.navigation
 
+import com.theveloper.pixelplay.ui.effects.growBehind
+import com.theveloper.pixelplay.ui.effects.growExit
+import com.theveloper.pixelplay.ui.effects.growEnter
+import com.theveloper.pixelplay.ui.effects.growsCover
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import com.theveloper.pixelplay.ui.effects.LocalSharedCovers
 import DelimiterConfigScreen
 import com.theveloper.pixelplay.presentation.screens.WordDelimiterConfigScreen
 import android.annotation.SuppressLint
@@ -64,7 +72,7 @@ import com.theveloper.pixelplay.presentation.viewmodel.PlaylistViewModel
 import kotlinx.coroutines.flow.first
 import com.theveloper.pixelplay.presentation.components.ScreenWrapper
 
-@OptIn(UnstableApi::class)
+@OptIn(UnstableApi::class, ExperimentalSharedTransitionApi::class)
 @SuppressLint("UnrememberedGetBackStackEntry")
 @Composable
 fun AppNavigation(
@@ -84,6 +92,8 @@ fun AppNavigation(
     }
 
     startDestination?.let { initialRoute ->
+        SharedTransitionLayout {
+        CompositionLocalProvider(LocalSharedCovers provides this) {
         NavHost(
             navController = navController,
             startDestination = initialRoute,
@@ -185,14 +195,14 @@ fun AppNavigation(
                     mainRootExitTransition(
                         fromRoute = initialState.destination.route,
                         toRoute = targetState.destination.route,
-                        fallback = exitTransition()
+                        fallback = if (growsCover(initialState.destination.route, targetState.destination.route)) growBehind() else exitTransition()
                     )
                 },
                 popEnterTransition = {
                     mainRootEnterTransition(
                         fromRoute = initialState.destination.route,
                         toRoute = targetState.destination.route,
-                        fallback = popEnterTransition()
+                        fallback = if (growsCover(initialState.destination.route, targetState.destination.route)) EnterTransition.None else popEnterTransition()
                     )
                 },
                 popExitTransition = {
@@ -283,6 +293,24 @@ fun AppNavigation(
             ) {
                 ScreenWrapper(navController = navController, playerViewModel = playerViewModel, animatedVisibilityScope = this) {
                     com.theveloper.pixelplay.presentation.screens.PlaylistImportScreen(onBack = { navController.popBackStack() })
+                }
+            }
+            composable(
+                Screen.Effects.route,
+            ) {
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel, animatedVisibilityScope = this) {
+                    com.theveloper.pixelplay.presentation.screens.EffectsScreen(onBack = { navController.popBackStack() })
+                }
+            }
+            composable(
+                Screen.ThemeStudio.route,
+                arguments = listOf(navArgument("code") { type = NavType.StringType; nullable = true }),
+            ) { entry ->
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel, animatedVisibilityScope = this) {
+                    com.theveloper.pixelplay.presentation.screens.ThemeStudioScreen(
+                        sharedCode = entry.arguments?.getString("code"),
+                        onBack = { navController.popBackStack() },
+                    )
                 }
             }
             composable(
@@ -386,6 +414,8 @@ fun AppNavigation(
             composable(
                 route = Screen.AlbumDetail.route,
                 arguments = listOf(navArgument("albumId") { type = NavType.StringType }),
+                enterTransition = { if (growsCover(initialState.destination.route, targetState.destination.route)) growEnter() else aospSharedAxisEnter() },
+                popExitTransition = { if (growsCover(initialState.destination.route, targetState.destination.route)) growExit() else aospSharedAxisPopExit() },
             ) { backStackEntry ->
                 val albumId = backStackEntry.arguments?.getString("albumId")
                 if (albumId != null) {
@@ -538,6 +568,8 @@ fun AppNavigation(
                     )
                 }
             }
+        }
+        }
         }
     }
 }

@@ -1,5 +1,8 @@
 package com.theveloper.pixelplay.presentation.components.player.styles
 
+import com.theveloper.pixelplay.presentation.components.LocalMaterialTheme
+import com.theveloper.pixelplay.ui.effects.rememberLikeBurst
+import com.theveloper.pixelplay.ui.effects.likeBurst
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
@@ -24,7 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.theveloper.pixelplay.ui.theme.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lyrics
@@ -121,7 +124,7 @@ internal fun Modifier.morphClip(morph: () -> Morph, progress: () -> Float): Modi
 /** A cut picked per track that morphs into the next one when the track changes. */
 @Stable
 internal class DieCut(initial: RoundedPolygon) {
-    private var target = initial
+    var target = initial
     var morph by mutableStateOf(Morph(initial, initial))
         private set
     val progress = Animatable(1f)
@@ -140,9 +143,15 @@ internal class DieCut(initial: RoundedPolygon) {
 
 @Composable
 internal fun rememberDieCut(songId: String, cuts: List<RoundedPolygon>): DieCut {
-    val polygon = cuts[songId.hashCode().mod(cuts.size)]
-    val dieCut = remember { DieCut(polygon) }
-    LaunchedEffect(polygon) { dieCut.cutTo(polygon) }
+    val index = songId.hashCode().mod(cuts.size)
+    val dieCut = remember { DieCut(cuts[index]) }
+    var cutFor by remember { mutableStateOf(songId) }
+    LaunchedEffect(songId) {
+        if (songId == cutFor) return@LaunchedEffect
+        cutFor = songId
+        // Two songs in a row with the same shape would look like nothing happened.
+        dieCut.cutTo(if (cuts[index] === dieCut.target) cuts[(index + 1) % cuts.size] else cuts[index])
+    }
     return dieCut
 }
 
@@ -310,6 +319,7 @@ internal fun StyleToggle(
 @Composable
 internal fun LikeToggle(model: StyledPlayerModel, actions: StyledPlayerActions, colors: ToggleColors, modifier: Modifier = Modifier.size(48.dp)) {
     val pop = remember { Animatable(1f) }
+    val burst = rememberLikeBurst(LocalMaterialTheme.current)
     // The first value is just the song's state; only a change by the user should pop.
     var previous by remember(model.song.id) { mutableStateOf(model.isFavorite) }
     LaunchedEffect(model.song.id, model.isFavorite) {
@@ -321,11 +331,14 @@ internal fun LikeToggle(model: StyledPlayerModel, actions: StyledPlayerActions, 
     }
     StyleToggle(
         checked = model.isFavorite,
-        onToggle = actions.onFavorite,
+        onToggle = {
+            if (!model.isFavorite) burst.fire()
+            actions.onFavorite()
+        },
         painter = painterResource(if (model.isFavorite) R.drawable.round_favorite_24 else R.drawable.rounded_favorite_24),
         description = stringResource(R.string.player_action_favorite),
         colors = colors,
-        modifier = modifier,
+        modifier = Modifier.likeBurst(burst).then(modifier),
         iconModifier = Modifier.graphicsLayer {
             scaleX = pop.value
             scaleY = pop.value

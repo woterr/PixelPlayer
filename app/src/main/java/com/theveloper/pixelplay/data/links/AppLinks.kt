@@ -1,5 +1,6 @@
 package com.theveloper.pixelplay.data.links
 
+import com.theveloper.pixelplay.data.preferences.DesignTheme
 import com.theveloper.pixelplay.data.jam.JamCode
 import java.net.URLEncoder
 import okhttp3.HttpUrl
@@ -23,6 +24,9 @@ sealed interface AppLink {
     /** Things in this phone's library; the ids mean nothing on another phone. */
     data class Playlist(val id: String, val play: Boolean = false) : AppLink
     data class Song(val id: String) : AppLink
+
+    /** A look for the app; see [DesignTheme.encode]. */
+    data class Theme(val code: String) : AppLink
     data class Album(val id: Long, val play: Boolean = false) : AppLink
     data class Artist(val id: Long, val play: Boolean = false) : AppLink
 }
@@ -39,6 +43,7 @@ object AppLinks {
     fun playlist(id: String, play: Boolean = false) =
         "$SCHEME://playlist/${URLEncoder.encode(id, "UTF-8").replace("+", "%20")}" + playSuffix(play)
     fun song(id: String) = "$SCHEME://song/$id"
+    fun theme(theme: DesignTheme) = "$SCHEME://theme/${theme.encode()}"
     fun album(id: Long, play: Boolean = false) = "$SCHEME://album/$id" + playSuffix(play)
     fun artist(id: Long, play: Boolean = false) = "$SCHEME://artist/$id" + playSuffix(play)
 
@@ -71,6 +76,7 @@ object AppLinks {
             "jam" -> JamCode.normalize(url.queryParameter("code") ?: id ?: return null)
                 .takeIf(JamCode::isValid)?.let(AppLink::Jam)
             "track" -> url.queryParameter("yt")?.takeIf(VIDEO_ID::matches)?.let(AppLink::Track)
+            "theme" -> DesignTheme.decode(id)?.let { AppLink.Theme(it.encode()) }
             "page" -> id?.takeIf(PAGE_ID::matches)?.let { AppLink.Page(it, play) }
             "playlist" -> id?.let { AppLink.Playlist(it, play) }
             "song" -> id?.takeIf { it.toLongOrNull() != null }?.let(AppLink::Song)

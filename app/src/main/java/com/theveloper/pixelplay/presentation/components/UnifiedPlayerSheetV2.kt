@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -111,6 +110,7 @@ private data class PlayerUiSheetSliceV2(
 fun UnifiedPlayerSheetV2(
     playerViewModel: PlayerViewModel,
     sheetCollapsedTargetY: Float,
+    containerWidth: Dp,
     containerHeight: Dp,
     collapsedStateHorizontalPadding: Dp = 12.dp,
     navController: NavHostController,
@@ -223,8 +223,9 @@ fun UnifiedPlayerSheetV2(
     val scope = rememberCoroutineScope()
 
     val offsetAnimatable = remember { Animatable(0f) }
-    val screenWidthPx = remember(configuration, density) {
-        with(density) { configuration.screenWidthDp.dp.toPx() }
+    // Less than the screen when the tabs are in a bar at the side.
+    val screenWidthPx = remember(containerWidth, density) {
+        with(density) { containerWidth.toPx() }
     }
     val dismissThresholdPx = remember(screenWidthPx) { screenWidthPx * 0.4f }
     val swipeDismissProgress by remember(dismissThresholdPx) {
@@ -253,8 +254,8 @@ fun UnifiedPlayerSheetV2(
     }
     val visualOvershootScaleY = remember { Animatable(1f) }
     val initialFullPlayerOffsetY = remember(density) { with(density) { 24.dp.toPx() } }
-    val motionScheme = remember { MotionScheme.expressive() }
-    val sheetAnimationSpec = remember { motionScheme.defaultSpatialSpec<Float>() }
+    val motionScheme = MaterialTheme.motionScheme
+    val sheetAnimationSpec = remember(motionScheme) { motionScheme.defaultSpatialSpec<Float>() }
     val sheetAnimationMutex = remember { MutatorMutex() }
     val sheetExpandedTargetY = 0f
     val initialY =

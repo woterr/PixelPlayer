@@ -100,7 +100,7 @@ import com.theveloper.pixelplay.ui.theme.GoogleSansRounded
 import java.io.File
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
-import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
+import com.theveloper.pixelplay.ui.theme.AbsoluteSmoothCornerShape
 
 @OptIn(
     ExperimentalMaterial3Api::class,

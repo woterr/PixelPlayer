@@ -1,5 +1,10 @@
 package com.theveloper.pixelplay.presentation.screens
 
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.material.icons.rounded.AutoAwesome
+import com.theveloper.pixelplay.data.preferences.NewSettings
+import com.theveloper.pixelplay.presentation.viewmodel.hasNew
+import com.theveloper.pixelplay.presentation.viewmodel.DesignViewModel
 import com.theveloper.pixelplay.presentation.components.player.styles.playerStyleName
 import com.theveloper.pixelplay.presentation.components.player.styles.PlayerStylePickerSheet
 import androidx.compose.material.icons.rounded.Palette
@@ -67,7 +72,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.theveloper.pixelplay.ui.theme.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ClearAll
 import androidx.compose.material.icons.outlined.Folder
@@ -549,6 +554,28 @@ fun SettingsCategoryScreen(
                         }
                         SettingsCategory.APPEARANCE -> {
                             val useSmoothCorners by settingsViewModel.useSmoothCorners.collectAsStateWithLifecycle()
+
+                            val designViewModel: DesignViewModel = hiltViewModel()
+                            val seen by designViewModel.seen.collectAsStateWithLifecycle()
+                            SettingsSubsection(title = stringResource(R.string.settings_look_section)) {
+                                SettingsItem(
+                                    title = stringResource(R.string.studio_title),
+                                    subtitle = stringResource(R.string.studio_subtitle),
+                                    leadingIcon = { Icon(Icons.Outlined.Style, null, tint = MaterialTheme.colorScheme.secondary) },
+                                    isNew = seen.hasNew(NewSettings.STUDIO),
+                                    onClick = {
+                                        designViewModel.markSeen(setOf(NewSettings.STUDIO))
+                                        navController.navigateSafely(Screen.ThemeStudio.createRoute())
+                                    }
+                                )
+                                SettingsItem(
+                                    title = stringResource(R.string.effects_title),
+                                    subtitle = stringResource(R.string.effects_subtitle),
+                                    leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.secondary) },
+                                    isNew = seen.hasNew(NewSettings.EFFECTS),
+                                    onClick = { navController.navigateSafely(Screen.Effects.route) }
+                                )
+                            }
 
                             SettingsSubsection(title = stringResource(R.string.settings_global_theme_section)) {
                                 ThemeSelectorItem(
@@ -2976,6 +3003,9 @@ private fun YouTubeSettingsSectionContent(
     val addonStatus by viewModel.addonStatus.collectAsStateWithLifecycle()
     var showQualitySheet by remember { mutableStateOf(false) }
     var showAddonSheet by remember { mutableStateOf(false) }
+    val designViewModel: DesignViewModel = hiltViewModel()
+    val seen by designViewModel.seen.collectAsStateWithLifecycle()
+    DisposableEffect(Unit) { onDispose { designViewModel.markSeen(setOf(NewSettings.YOUTUBE_SYNC)) } }
 
     LaunchedEffect(sessionStatus.message) {
         sessionStatus.message?.let { message ->
@@ -3036,7 +3066,7 @@ private fun YouTubeSettingsSectionContent(
                     )
                 }
             )
-            YouTubeSyncSettings(viewModel)
+            YouTubeSyncSettings(viewModel, isNew = seen.hasNew(NewSettings.YOUTUBE_SYNC))
             SwitchSettingItem(
                 title = stringResource(R.string.settings_youtube_opus_title),
                 subtitle = stringResource(R.string.settings_youtube_opus_subtitle),

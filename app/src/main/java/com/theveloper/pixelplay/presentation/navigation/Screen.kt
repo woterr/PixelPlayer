@@ -17,6 +17,10 @@ sealed class Screen(val route: String) {
     object PaletteStyle : Screen("palette_style_settings")
     object PlaylistImport : Screen("playlist_import")
     object Automation : Screen("automation")
+    object Effects : Screen("effects")
+    object ThemeStudio : Screen("theme_studio?code={code}") {
+        fun createRoute(code: String? = null) = if (code == null) "theme_studio" else "theme_studio?code=$code"
+    }
     object Experimental : Screen("experimental_settings")
     object NavBarCrRad : Screen("nav_bar_corner_radius")
     object PlaylistDetail : Screen("playlist_detail/{playlistId}") {

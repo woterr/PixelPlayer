@@ -1,6 +1,8 @@
 package com.theveloper.pixelplay.data.links
 
 import com.google.common.truth.Truth.assertThat
+import com.theveloper.pixelplay.data.preferences.CoverShape
+import com.theveloper.pixelplay.data.preferences.DesignTheme
 import org.junit.jupiter.api.Test
 
 class AppLinksTest {
@@ -56,5 +58,12 @@ class AppLinksTest {
         assertThat(AppLinks.find("Listen to Espresso (https://youtu.be/eVli-tstM5E).")).isEqualTo(track)
         assertThat(AppLinks.find("see https://example.com and https://youtu.be/eVli-tstM5E")).isEqualTo(track)
         assertThat(AppLinks.find("no link here")).isNull()
+    }
+
+    @Test
+    fun `a shared theme opens and a broken one does not`() {
+        val theme = DesignTheme(seed = 0xFF123456.toInt(), cover = CoverShape.HEART)
+        assertThat(AppLinks.parse(AppLinks.theme(theme))).isEqualTo(AppLink.Theme(theme.encode()))
+        assertThat(AppLinks.parse("pixelplay://theme/nonsense")).isNull()
     }
 }

@@ -1,5 +1,8 @@
 package com.theveloper.pixelplay.presentation.screens
 
+import com.theveloper.pixelplay.presentation.viewmodel.hasNew
+import com.theveloper.pixelplay.presentation.viewmodel.DesignViewModel
+import com.theveloper.pixelplay.data.preferences.NewSettings
 import com.theveloper.pixelplay.presentation.navigation.navigateSafely
 
 import androidx.compose.animation.core.Animatable
@@ -34,7 +37,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.theveloper.pixelplay.ui.theme.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Alarm
@@ -100,6 +103,8 @@ fun SettingsScreen(
         onNavigationIconClick: () -> Unit,
         settingsViewModel: SettingsViewModel = hiltViewModel()
 ) {
+    val designViewModel: DesignViewModel = hiltViewModel()
+    val seen by designViewModel.seen.collectAsStateWithLifecycle()
 
     // Animation effects
     val transitionState = remember { MutableTransitionState(false) }
@@ -245,7 +250,12 @@ fun SettingsScreen(
                                     navController.navigateSafely(Screen.SettingsCategory.createRoute(category.id))
                                 }
                             },
-                            shape = shapeFor(itemIndex)
+                            shape = shapeFor(itemIndex),
+                            isNew = when (category) {
+                                SettingsCategory.APPEARANCE -> seen.hasNew(NewSettings.APPEARANCE)
+                                SettingsCategory.YOUTUBE -> seen.hasNew(NewSettings.YOUTUBE_SYNC)
+                                else -> false
+                            }
                         )
                         if (itemIndex < totalItems - 1) {
                             Spacer(modifier = Modifier.height(2.dp))
@@ -258,8 +268,12 @@ fun SettingsScreen(
                         subtitle = stringResource(R.string.automation_subtitle),
                         icon = Icons.Rounded.Alarm,
                         colors = getAccountsColors(isDark),
-                        onClick = { navController.navigateSafely(Screen.Automation.route) },
-                        shape = shapeFor(itemIndex)
+                        onClick = {
+                            designViewModel.markSeen(setOf(NewSettings.AUTOMATION))
+                            navController.navigateSafely(Screen.Automation.route)
+                        },
+                        shape = shapeFor(itemIndex),
+                        isNew = seen.hasNew(NewSettings.AUTOMATION)
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     itemIndex++
@@ -281,7 +295,8 @@ fun SettingsScreen(
                         icon = Icons.Rounded.AccountCircle,
                         colors = getAccountsColors(isDark),
                         onClick = { navController.navigateSafely(Screen.Accounts.route) },
-                        shape = shapeFor(itemIndex)
+                        shape = shapeFor(itemIndex),
+                        isNew = seen.hasNew(NewSettings.PLAYLIST_IMPORT)
                     )
                     if (itemIndex < totalItems - 1) {
                         Spacer(modifier = Modifier.height(2.dp))
@@ -336,7 +351,8 @@ fun ExpressiveNavigationItem(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     colors: Pair<Color, Color>,
     onClick: () -> Unit,
-    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(24.dp)
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(24.dp),
+    isNew: Boolean = false
 ) {
     Surface(
         onClick = onClick,
@@ -383,6 +399,7 @@ fun ExpressiveNavigationItem(
                 )
             }
         }
+        CornerDot(isNew)
     }
 }
 
@@ -391,7 +408,8 @@ fun ExpressiveCategoryItem(
     category: SettingsCategory,
     onClick: () -> Unit,
     shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(24.dp),
-    customColors: Pair<Color, Color>? = null
+    customColors: Pair<Color, Color>? = null,
+    isNew: Boolean = false
 ) {
     Surface(
         onClick = onClick,
@@ -466,6 +484,7 @@ fun ExpressiveCategoryItem(
 //                )
 //            }
         }
+        CornerDot(isNew)
     }
 }
 
