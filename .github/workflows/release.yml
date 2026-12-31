@@ -1,0 +1,84 @@
+name: Publish release
+
+# Pushing a tag such as v0.8.0 builds the app, signs it with the real key and publishes it.
+# Phones with the app then offer the update. APP_VERSION_NAME must match the tag and
+# APP_VERSION_CODE must be higher than in the last release.
+#
+# Repository secrets: RELEASE_KEYSTORE_BASE64, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS,
+# RELEASE_KEY_PASSWORD.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+env:
+  # The key of every version so far. Phones refuse an update signed with another one.
+  SIGNER_SHA256: 939cfbdf811cfc7e86ef39d27057d812f6fb965d48a499f6f010132ba4db8f3f
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Check the version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name=$(sed -n 's/^APP_VERSION_NAME=//p' gradle.properties)
+          code=$(sed -n 's/^APP_VERSION_CODE=//p' gradle.properties)
+          if [ "v$name" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match APP_VERSION_NAME $name"; exit 1
+          fi
+          if gh release download --pattern update.json --output last.json 2>/dev/null; then
+            last=$(jq .versionCode last.json)
+            if [ "$code" -le "$last" ]; then
+              echo "::error::APP_VERSION_CODE $code must be higher than $last"; exit 1
+            fi
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the signing key
+        env:
+          KEYSTORE: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then echo "::error::RELEASE_KEYSTORE_BASE64 is not set"; exit 1; fi
+          echo "$KEYSTORE" | base64 -d > vz-pixelplay.jks
+          printf 'storePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
+
+      - name: Test and build
+        run: ./gradlew :app:testDebugUnitTest :app:assembleRelease -Ppixelplay.enableAbiSplits=true
+
+      - name: Check the signature and collect the files
+        env:
+          NAME: ${{ steps.version.outputs.name }}
+          CODE: ${{ steps.version.outputs.code }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          mkdir out
+          for abi in arm64-v8a armeabi-v7a; do
+            apk="out/PixelPlayer-$NAME-$abi.apk"
+            cp "app/build/outputs/apk/release/app-$abi-release.apk" "$apk"
+            if ! "$tools/apksigner" verify --print-certs "$apk" | grep -q "SHA-256 digest: $SIGNER_SHA256"; then
+              echo "::error::$apk is not signed with the release key"; exit 1
+            fi
+          done
+          git for-each-ref "refs/tags/$GITHUB_REF_NAME" --format='%(contents:subject)%0a%(contents:body)' > notes.txt
+          scripts/make-update-manifest.sh "$CODE" "$NAME" "$GITHUB_REF_NAME" notes.txt out/update.json \
+            "arm64-v8a=out/PixelPlayer-$NAME-arm64-v8a.apk" "armeabi-v7a=out/PixelPlayer-$NAME-armeabi-v7a.apk"
+          gh release create "$GITHUB_REF_NAME" out/* --title "PixelPlayer $NAME" --notes-file notes.txt

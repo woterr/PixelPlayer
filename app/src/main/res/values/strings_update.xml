@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_section">App updates</string>
+    <string name="update_channel">App updates</string>
+    <string name="update_available_title">Version %1$s is available</string>
+    <string name="update_available_text">Tap to update PixelPlayer</string>
+    <string name="update_ready_title">Version %1$s is ready</string>
+    <string name="update_ready_text">Tap to install</string>
+    <string name="update_done_title">Updated to %1$s</string>
+    <string name="update_done_text">Tap to open PixelPlayer</string>
+    <string name="update_now">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_check">Check</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_latest">%1$s is the newest version</string>
+    <string name="update_installed_version">Installed: %1$s</string>
+    <string name="update_downloading">%1$d%%</string>
+    <string name="update_installing">Installing…</string>
+    <string name="update_failed">The update did not go through</string>
+    <string name="update_check_failed">Could not check for updates</string>
+    <string name="update_automatic">Update automatically</string>
+    <string name="update_automatic_text">On Wi-Fi, while the app is closed and nothing is playing</string>
+</resources>

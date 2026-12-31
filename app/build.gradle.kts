@@ -113,6 +113,14 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+        // Where the app looks for new versions. Debug builds have another package name, so they
+        // get none unless a test server is given.
+        buildConfigField(
+            "String",
+            "UPDATE_URL",
+            "\"${providers.gradleProperty("pixelplay.updateUrl").getOrElse("https://github.com/woterr/PixelPlayer/releases")}\"",
+        )
+
         val telegramApiId = localProperties.getProperty("TELEGRAM_API_ID")?.ifEmpty { null }
             ?: "2040"
         val telegramApiHash = localProperties.getProperty("TELEGRAM_API_HASH")?.ifEmpty { null }
@@ -143,6 +151,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            buildConfigField("String", "UPDATE_URL", "\"${providers.gradleProperty("pixelplay.updateUrl").getOrElse("")}\"")
         }
 
         release {

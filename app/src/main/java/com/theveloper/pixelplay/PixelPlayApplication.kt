@@ -121,6 +121,10 @@ class PixelPlayApplication : Application(), ImageLoaderFactory, Configuration.Pr
         ProcessLifecycleOwner.get().lifecycle.addObserver(appLifecycleObserver)
         advancedPerformanceDiagnosticsController.get().start(startupScope)
 
+        if (BuildConfig.UPDATE_URL.isNotEmpty()) {
+            startupScope.launch { com.theveloper.pixelplay.data.update.UpdateWorker.schedule(this@PixelPlayApplication) }
+        }
+
         startupScope.launch {
             AlbumArtUtils.migrateLegacyCacheLocation(this@PixelPlayApplication)
             val savedLimit = runCatching {

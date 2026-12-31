@@ -2,6 +2,7 @@ package com.theveloper.pixelplay
 
 import android.nfc.NfcAdapter
 import com.theveloper.pixelplay.data.links.AppLink
+import com.theveloper.pixelplay.presentation.components.update.UpdatePrompt
 import com.theveloper.pixelplay.data.links.AppLinkOpener
 import com.theveloper.pixelplay.data.links.AppLinks
 import com.theveloper.pixelplay.data.links.LinkTarget
@@ -683,6 +684,7 @@ class MainActivity : ComponentActivity() {
 
         Box(modifier = Modifier.fillMaxSize()) {
             MainUI(playerViewModel, navController)
+            UpdatePrompt()
 
             // Muestra el LoadingOverlay solo si las condiciones se cumplen Y el delay ha pasado
             if (canShowLoadingIndicator) {
