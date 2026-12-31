@@ -273,7 +273,7 @@ fun SettingsScreen(
                             navController.navigateSafely(Screen.Automation.route)
                         },
                         shape = shapeFor(itemIndex),
-                        isNew = seen.hasNew(NewSettings.AUTOMATION)
+                        isNew = seen.hasNew(setOf(NewSettings.AUTOMATION, NewSettings.GLANCE))
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     itemIndex++

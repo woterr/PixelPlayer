@@ -53,6 +53,7 @@ data class Design(
 object NewSettings {
     const val STUDIO = "theme_studio"
     const val AUTOMATION = "automation"
+    const val GLANCE = "music_glance"
     const val YOUTUBE_SYNC = "youtube_sync"
     const val PLAYLIST_IMPORT = "playlist_import"
 

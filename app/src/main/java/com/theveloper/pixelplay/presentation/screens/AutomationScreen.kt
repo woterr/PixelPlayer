@@ -68,6 +68,7 @@ import com.theveloper.pixelplay.data.automation.MusicAlarm
 import com.theveloper.pixelplay.data.automation.MusicSource
 import com.theveloper.pixelplay.data.equalizer.EqualizerPreset
 import com.theveloper.pixelplay.data.model.Playlist
+import com.theveloper.pixelplay.dock.DockPicker
 import com.theveloper.pixelplay.presentation.components.MiniPlayerHeight
 import com.theveloper.pixelplay.presentation.viewmodel.AutomationViewModel
 import java.time.DayOfWeek
@@ -182,8 +183,17 @@ fun AutomationScreen(onBack: () -> Unit, viewModel: AutomationViewModel = hiltVi
                             }
                         },
                     )
+                    val dockDesign by viewModel.dockDesign.collectAsStateWithLifecycle()
+                    dockDesign?.let { DockPicker(it, viewModel::saveDockDesign, Modifier.padding(top = 12.dp)) }
+                    Text(
+                        stringResource(R.string.dock_designs_hint),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
+            item { GlanceSettings(viewModel) }
             item {
                 SettingsSubsection(title = stringResource(R.string.automation_downloads)) {
                     SwitchSettingItem(

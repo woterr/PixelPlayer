@@ -1,6 +1,8 @@
 package com.theveloper.pixelplay.data.service
 
-import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Process-wide flag describing whether a music playback session is currently active.
@@ -15,14 +17,16 @@ import java.util.concurrent.atomic.AtomicBoolean
  * with a cross-cutting playback signal, and the read needs to be cheap.
  */
 object PlaybackActivityTracker {
-    private val active = AtomicBoolean(false)
+    private val active = MutableStateFlow(false)
+
+    val playing: StateFlow<Boolean> = active.asStateFlow()
 
     /** True while a [MusicService] playback session is producing audio. */
     val isPlaybackActive: Boolean
-        get() = active.get()
+        get() = active.value
 
     /** Called by MusicService when playback transitions to/from playing. */
     fun setPlaybackActive(active: Boolean) {
-        this.active.set(active)
+        this.active.value = active
     }
 }

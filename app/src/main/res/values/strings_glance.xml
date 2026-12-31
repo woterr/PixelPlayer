@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="glance_title">Music glance</string>
+    <string name="glance_text">The playing song\'s cover on the always-on display</string>
+    <string name="glance_service_summary">Album art on the always-on display</string>
+    <string name="glance_service_text">Shows the cover of the song playing in PixelPlayer on the always-on display. Android lets only accessibility services draw there. PixelPlayer cannot read your screen or what you type with it.</string>
+    <string name="glance_allow_title">Turn on music glance</string>
+    <string name="glance_allow_text">Android lets only accessibility services draw on the always-on display. In the next screen, open PixelPlayer and turn it on. It cannot read your screen or what you type.\n\nIf the switch is gray, open App info for PixelPlayer, tap the three dots and choose Allow restricted settings.</string>
+    <string name="glance_allow">Open settings</string>
+    <string name="glance_moving">Keep moving</string>
+    <string name="glance_moving_text">The cover turns slowly. Off, it moves only when the song changes, which uses less battery.</string>
+    <string name="glance_song">Song name</string>
+    <string name="glance_song_text">Title and artist below the cover</string>
+    <string name="glance_height">Height on the screen</string>
+    <string name="glance_size">Size</string>
+    <string name="glance_no_aod">Your always-on display is off. Turn it on in the display settings to see the cover.</string>
+</resources>

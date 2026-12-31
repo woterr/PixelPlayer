@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **New settings are marked** with a dot until they have been seen.
 - **Automation:** Settings → Automation starts the last queue, liked songs or a playlist when a chosen Bluetooth device connects, with its own equalizer preset; a music alarm with repeat days, fade-in and snooze; and Wi-Fi downloads of liked songs and chosen playlists. Downloaded songs play from the phone.
 - **Tap to share:** With a share sheet open, hold another phone against this one to open the song, album, artist or playlist there.
-- **Dock mode:** A screensaver with the cover, controls and karaoke lyrics for charging stands and docked tablets.
+- **Dock mode:** A screensaver for charging stands and docked tablets in five designs: Aurora, Poster, Turntable, Stage and Night clock. All take their colors from the cover and show karaoke lyrics. Pick one in Settings → Automation, or swipe while docked.
+- **Music glance:** The playing song's cover on the always-on display, cut to the song's shape with its progress around it. Turned on in Android's accessibility settings, as only such a service may draw there. It cannot read the screen.
 - **YouTube Music sync:** Optional two-way sync of likes and playlists with the connected account, and plays added to its history.
 - **Playlist import:** From a Spotify account (own playlists, with your own client ID) or a CSV file from Exportify, TuneMyMusic or Soundiiz.
 - **Android Auto:** Search also finds YouTube Music songs, albums, artists and playlists, and "play …" requests from an assistant work.
@@ -43,6 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **InnerTube Client:** Extended with charts, history, song radio, playlist paging, home-mix summaries and anonymous fallback pools.
 
 ### Fixed
+- **Share sheet:** Opens at once. Its QR code was drawn as up to 100,000 pieces in every frame, which froze the app for seconds, and NFC calls no longer hold up the screen.
+- **Player colors:** The player no longer stays in the app's colors after a start.
 - **Search:** Several words now match in any order across title, artist and album; accents, apostrophes and punctuation no longer matter; Hindi and other scripts match whole words; the best match is listed first. Pressing search keeps what was typed instead of replacing it with an earlier search, and the search no longer stays in its loading state.
 - **Lyrics Search:** LRCLIB exact lookups no longer send a blank album or an out-of-range duration, which made lyrics searches for newly downloaded tracks fail with HTTP 400. Tracks whose duration is still unresolved are now matched by title and artist instead of being discarded.
 - **Progressive Karaoke Lyrics:** Line-synced lyrics now sweep with the vocals again — LastWave's karaoke contract (a row's end implied by the next row's start, ease-out fill, wrapped rows filled in reading order) is applied to rows without word timing instead of a static highlight. Word-synced rows keep their per-syllable fill, and the new sweep shares the same renderer and refresh-rate glide.

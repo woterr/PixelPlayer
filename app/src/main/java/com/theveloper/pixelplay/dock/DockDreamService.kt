@@ -2,10 +2,12 @@ package com.theveloper.pixelplay.dock
 
 import android.content.ComponentName
 import android.service.dreams.DreamService
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.media3.common.MediaItem
@@ -33,11 +35,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
-/** Screensaver for a phone on a stand or a docked tablet: cover, song and karaoke lyrics. */
+/** Screensaver for a phone on a stand or a docked tablet, in one of the [DockDesign]s. */
 @AndroidEntryPoint
 class DockDreamService : DreamService(), LifecycleOwner, SavedStateRegistryOwner, Player.Listener {
     @Inject lateinit var mediaMapper: MediaMapper
     @Inject lateinit var lyricsRepository: LyricsRepository
+    @Inject lateinit var preferences: DockPreferences
 
     // A dream is a service with a window, so it brings its own lifecycle for Compose.
     private val registry = LifecycleRegistry(this)
@@ -72,11 +75,15 @@ class DockDreamService : DreamService(), LifecycleOwner, SavedStateRegistryOwner
             ComposeView(this).apply {
                 setContent {
                     PixelPlayTheme(darkTheme = true) {
+                        // Null until it is read: starting with another design would flash it.
+                        val design by preferences.design.collectAsStateWithLifecycle(null)
                         DockScreen(
                             song = song,
                             lyrics = lyrics,
                             isPlaying = isPlaying,
                             position = position,
+                            design = design ?: return@PixelPlayTheme,
+                            onDesign = { lifecycleScope.launch { preferences.save(it) } },
                             onPrevious = { controller?.seekToPrevious() },
                             onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
                             onNext = { controller?.seekToNext() },

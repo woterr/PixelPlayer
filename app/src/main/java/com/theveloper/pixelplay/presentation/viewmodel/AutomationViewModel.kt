@@ -12,8 +12,14 @@ import com.theveloper.pixelplay.data.automation.MusicAlarm
 import com.theveloper.pixelplay.data.automation.MusicAlarmScheduler
 import com.theveloper.pixelplay.data.equalizer.EqualizerPreset
 import com.theveloper.pixelplay.data.model.Playlist
+import com.theveloper.pixelplay.data.preferences.DesignPreferences
 import com.theveloper.pixelplay.data.preferences.EqualizerPreferencesRepository
+import com.theveloper.pixelplay.data.preferences.NewSettings
 import com.theveloper.pixelplay.data.preferences.PlaylistPreferencesRepository
+import com.theveloper.pixelplay.dock.DockDesign
+import com.theveloper.pixelplay.dock.DockPreferences
+import com.theveloper.pixelplay.glance.GlanceOptions
+import com.theveloper.pixelplay.glance.GlancePreferences
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -32,6 +38,9 @@ class AutomationViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val preferences: AutomationPreferences,
     private val scheduler: MusicAlarmScheduler,
+    private val glancePreferences: GlancePreferences,
+    private val dockPreferences: DockPreferences,
+    private val designPreferences: DesignPreferences,
     playlistPreferences: PlaylistPreferencesRepository,
     equalizerPreferences: EqualizerPreferencesRepository,
 ) : ViewModel() {
@@ -40,6 +49,25 @@ class AutomationViewModel @Inject constructor(
     val autoDownload: StateFlow<AutoDownload> = preferences.autoDownload.shared(AutoDownload())
     val eqPresets: StateFlow<List<EqualizerPreset>> =
         equalizerPreferences.customPresetsFlow.map { EqualizerPreset.ALL_PRESETS + it }.shared(EqualizerPreset.ALL_PRESETS)
+
+    val glance: StateFlow<GlanceOptions> = glancePreferences.options.shared(GlanceOptions())
+
+    val dockDesign: StateFlow<DockDesign?> = dockPreferences.design.map<DockDesign, DockDesign?> { it }.shared(null)
+
+    fun saveDockDesign(design: DockDesign) {
+        viewModelScope.launch { dockPreferences.save(design) }
+    }
+
+    /** Whether the music glance still has its dot. */
+    val isGlanceNew: StateFlow<Boolean> = designPreferences.seen.map { NewSettings.GLANCE !in it }.shared(false)
+
+    fun saveGlance(options: GlanceOptions) {
+        viewModelScope.launch { glancePreferences.save(options) }
+    }
+
+    fun markGlanceSeen() {
+        viewModelScope.launch { designPreferences.markSeen(setOf(NewSettings.GLANCE)) }
+    }
 
     private val paired = MutableStateFlow<List<DeviceProfile>>(emptyList())
 

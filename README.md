@@ -53,7 +53,8 @@
 - **Queue Management** - Drag-and-drop reordering
 - **Shuffle & Repeat** - All playback modes supported
 - **Gapless Playback** - Seamless transitions between tracks
-- **Dock Mode** - Screensaver with album art and karaoke lyrics while charging
+- **Dock Mode** - Five screensaver designs with album art and karaoke lyrics while charging
+- **Music Glance** - The playing song's cover, animated, on the always-on display
 - **Music Alarm** - Wake up to a playlist, with repeat days and snooze
 - **Custom Transitions** - Configure crossfades between songs
 

@@ -249,6 +249,19 @@
         </service>
 
         <service
+            android:name=".glance.GlanceService"
+            android:exported="true"
+            android:label="@string/glance_title"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/glance_service" />
+        </service>
+
+        <service
             android:name=".dock.DockDreamService"
             android:exported="true"
             android:label="@string/dock_title"
