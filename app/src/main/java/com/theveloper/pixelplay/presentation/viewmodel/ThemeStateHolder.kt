@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -37,6 +38,9 @@ class ThemeStateHolder @Inject constructor(
     @Volatile
     private var currentPaletteAccuracy: Int = AlbumArtColorAccuracy.DEFAULT
     private var currentContrast = 0f
+
+    /** Counts requests for the playing song's colors. Covers load at different speeds, and only the newest may apply. */
+    private val playerRequests = AtomicInteger()
 
     private val _currentAlbumArtColorSchemePair = MutableStateFlow<ColorSchemePair?>(null)
     val currentAlbumArtColorSchemePair: StateFlow<ColorSchemePair?> = _currentAlbumArtColorSchemePair.asStateFlow()
@@ -103,9 +107,11 @@ class ThemeStateHolder @Inject constructor(
 
     suspend fun extractAndGenerateColorScheme(albumArtUriAsUri: Uri?, currentSongUriString: String?, isPreload: Boolean = false) {
         Trace.beginSection("ThemeStateHolder.extractAndGenerateColorScheme")
+        val isForPlayer = !isPreload && currentSongUriString == albumArtUriAsUri?.toString()
+        val request = if (isForPlayer) playerRequests.incrementAndGet() else 0
         try {
             if (albumArtUriAsUri == null) {
-                if (!isPreload && currentSongUriString == null) {
+                if (isForPlayer) {
                     _currentAlbumArtColorSchemePair.value = null
                     _currentAlbumArtUri.value = null
                 }
@@ -120,12 +126,12 @@ class ThemeStateHolder @Inject constructor(
                 colorAccuracyLevel = currentPaletteAccuracy
             )
 
-            if (!isPreload && currentSongUriString == uriString) {
+            if (isForPlayer && request == playerRequests.get()) {
                 _currentAlbumArtColorSchemePair.value = schemePair
                 _currentAlbumArtUri.value = uriString
             }
         } catch (e: Exception) {
-            if (!isPreload && albumArtUriAsUri != null && currentSongUriString == albumArtUriAsUri.toString()) {
+            if (isForPlayer && request == playerRequests.get()) {
                 _currentAlbumArtColorSchemePair.value = null
                 _currentAlbumArtUri.value = null
             }
