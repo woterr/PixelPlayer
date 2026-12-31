@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_sync_library">Sync likes and playlists</string>
+    <string name="youtube_sync_library_text">Changes here and on YouTube Music go both ways. Your playlists are added to the account as private ones.</string>
+    <string name="youtube_sync_now">Sync now</string>
+    <string name="youtube_sync_idle">Runs by itself after changes and every few hours</string>
+    <string name="youtube_sync_running">Syncing…</string>
+    <string name="youtube_sync_done">Up to date</string>
+    <string name="youtube_sync_signed_out">YouTube signed this phone out. Reconnect the account.</string>
+    <string name="youtube_sync_failed">Could not reach YouTube. It will be tried again.</string>
+    <string name="youtube_sync_history">Add plays to YouTube history</string>
+    <string name="youtube_sync_history_text">Songs played for 30 seconds here also count for your recommendations there</string>
+</resources>

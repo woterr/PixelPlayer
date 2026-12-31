@@ -36,7 +36,28 @@ class YouTubeSettingsViewModel @Inject constructor(
     private val preferences: YtMusicPreferences,
     private val innerTube: InnerTubeClient,
     private val streamQualityPreferences: StreamQualityPreferences,
+    private val syncScheduler: com.theveloper.pixelplay.data.youtube.sync.YouTubeSyncScheduler,
+    librarySync: com.theveloper.pixelplay.data.youtube.sync.YouTubeLibrarySync,
 ) : ViewModel() {
+
+    val syncStatus = librarySync.status
+    val syncLibrary: StateFlow<Boolean> =
+        preferences.syncLibrary.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val syncHistory: StateFlow<Boolean> =
+        preferences.syncHistory.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun setSyncLibrary(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setSyncLibrary(enabled)
+            if (enabled) syncScheduler.syncNow()
+        }
+    }
+
+    fun setSyncHistory(enabled: Boolean) {
+        viewModelScope.launch { preferences.setSyncHistory(enabled) }
+    }
+
+    fun syncNow() = syncScheduler.syncNow()
 
     val connection: StateFlow<YtConnection> = authManager.connection
 

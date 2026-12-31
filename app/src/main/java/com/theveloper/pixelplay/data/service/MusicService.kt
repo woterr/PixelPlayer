@@ -263,6 +263,7 @@ class MusicService : MediaLibraryService() {
 
     companion object {
         private const val TAG = "MusicService_PixelPlay"
+        private const val HISTORY_AFTER_MS = 30_000L
         const val NOTIFICATION_ID = 101
         const val ACTION_SLEEP_TIMER_EXPIRED = "com.theveloper.pixelplay.ACTION_SLEEP_TIMER_EXPIRED"
         const val EXTRA_FORCE_FOREGROUND_ON_START =
@@ -417,8 +418,22 @@ class MusicService : MediaLibraryService() {
         val artwork = resolveStoredArtworkUriString(mediaItem.mediaMetadata)
         val durationMs = extras?.getLong(MediaItemBuilder.EXTERNAL_EXTRA_DURATION, 0L) ?: 0L
         appScope.launch(Dispatchers.IO) {
-            runCatching { youTubeRepository.recordPlayed(uri, artwork, durationMs) }
+            runCatching {
+                youTubeRepository.recordPlayed(uri, artwork, durationMs)
+                // Likes from older versions were stored without the song, so no list showed them.
+                val id = mediaItem.mediaId
+                if (id in musicRepository.getFavoriteSongIdsOnce() && musicRepository.getSong(id).first() == null) {
+                    musicRepository.setFavoriteStatus(id, true)
+                }
+            }
                 .onFailure { Timber.tag(TAG).w(it, "Could not remember streamed song") }
+        }
+        // A skipped song does not belong in the account's history.
+        serviceScope.launch {
+            delay(HISTORY_AFTER_MS)
+            if (lastStreamedSongId == mediaItem.mediaId) {
+                withContext(Dispatchers.IO) { youTubeRepository.reportPlayed(uri) }
+            }
         }
     }
 

@@ -3036,6 +3036,7 @@ private fun YouTubeSettingsSectionContent(
                     )
                 }
             )
+            YouTubeSyncSettings(viewModel)
             SwitchSettingItem(
                 title = stringResource(R.string.settings_youtube_opus_title),
                 subtitle = stringResource(R.string.settings_youtube_opus_subtitle),

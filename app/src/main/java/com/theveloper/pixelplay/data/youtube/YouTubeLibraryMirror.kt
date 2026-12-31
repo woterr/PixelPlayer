@@ -42,6 +42,15 @@ class YouTubeLibraryMirror @Inject constructor(
         }
     }
 
+    /** Like [mirrorForPersistence], but leaves the rows of songs that are already saved alone. */
+    suspend fun saveMissing(songs: List<Song>) {
+        songs.filter { it.id.toLongOrNull() != null }.chunked(LOOKUP_CHUNK).forEach { chunk ->
+            val saved = musicDao.getSongsByIds(chunk.map { it.id.toLong() }, emptyList(), false).first()
+                .mapTo(HashSet()) { it.id.toString() }
+            mirrorForPersistence(chunk.filterNot { it.id in saved })
+        }
+    }
+
     /**
      * Upserts the YouTube songs in [songs] (song + artist + album rows).
      * Local songs are left untouched; artist/album stubs collapse into

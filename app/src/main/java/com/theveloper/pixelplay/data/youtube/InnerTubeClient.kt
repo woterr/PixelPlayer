@@ -1,5 +1,8 @@
 package com.theveloper.pixelplay.data.youtube
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import kotlinx.serialization.json.JsonObjectBuilder
+import com.theveloper.pixelplay.data.youtube.sync.OwnPlaylist
 import com.theveloper.pixelplay.data.repository.SearchMatcher
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.ensureActive
@@ -671,6 +674,187 @@ class InnerTubeClient @Inject constructor(
         )
     }
 
+    // ── The account's own library ───────────────────────────────────────────
+
+    /** The session is not accepted any more. An empty answer would look like an empty library. */
+    class SignedOutException : IOException("YouTube session is not signed in")
+
+    /** YouTube understood the request and said no. */
+    class RefusedException(message: String) : IOException(message)
+
+    /** Never falls back to an anonymous request, unlike [post]. */
+    private suspend fun postSignedIn(endpoint: String, body: JsonObjectBuilder.() -> Unit): JsonObject {
+        if (!auth.connection.value.isConnected) throw SignedOutException()
+        val config = getWebConfig()
+        val root = post(
+            url = "$MUSIC_API/$endpoint?key=${config.apiKey}&prettyPrint=false",
+            body = buildJsonObject {
+                put("context", context("WEB_REMIX", config.clientVersion, config.visitorData, authenticated = true))
+                body()
+            },
+            clientName = "WEB_REMIX",
+            clientVersion = config.clientVersion,
+            visitorData = config.visitorData,
+            authenticated = true,
+            callTimeoutMs = 20_000L,
+            anonymousFallback = false,
+        )
+        if (isSignedOut(root)) throw SignedOutException()
+        return root
+    }
+
+    internal fun isSignedOut(root: JsonObject): Boolean =
+        root.obj("responseContext")?.array("serviceTrackingParams").orEmpty()
+            .flatMap { it.array("params").orEmpty() }
+            .any { it.string("key") == "logged_in" && it.string("value") == "0" }
+
+    /** Own and saved playlists. */
+    suspend fun fetchLibraryPlaylists(): List<YouTubePlaylistSummary> {
+        val found = LinkedHashMap<String, YouTubePlaylistSummary>()
+        var page = postSignedIn("browse") { put("browseId", LIBRARY_PLAYLISTS_BROWSE_ID) }
+        for (round in 0 until MAX_LIBRARY_PAGES) {
+            val before = found.size
+            parseLibraryPlaylists(page).forEach { found.putIfAbsent(it.playlistId, it) }
+            if (found.size == before) break
+            val items = mutableListOf<JsonObject>()
+            collectObjects(page, "continuationItemRenderer", items)
+            collectObjects(page, "nextContinuationData", items)
+            val token = items.firstNotNullOfOrNull { findString(it, "token") ?: it.string("continuation") } ?: break
+            page = postSignedIn("browse") { put("continuation", token) }
+        }
+        return found.values.toList()
+    }
+
+    internal fun parseLibraryPlaylists(root: JsonElement): List<YouTubePlaylistSummary> {
+        val rows = mutableListOf<JsonObject>().also { collectObjects(root, "musicTwoRowItemRenderer", it) }
+        return rows.mapNotNull { row ->
+            val browseId = row.obj("navigationEndpoint")?.obj("browseEndpoint")?.string("browseId")
+                ?.takeIf { it.startsWith("VL") } ?: return@mapNotNull null
+            val title = row.obj("title")?.runsText()?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            YouTubePlaylistSummary(browseId.removePrefix("VL"), title, extractArtwork(row))
+        }
+    }
+
+    /** A playlist of the account, or its likes ("LM"), with what is needed to change it. */
+    suspend fun fetchOwnPlaylist(playlistId: String): OwnPlaylist {
+        val pages = mutableListOf(postSignedIn("browse") { put("browseId", "VL$playlistId") })
+        var token = playlistContinuationToken(pages.last())
+        val seen = HashSet<String>()
+        while (token != null && pages.size < MAX_OWN_PLAYLIST_PAGES && seen.add(token)) {
+            val next: String = token
+            pages += postSignedIn("browse") { put("continuation", next) }
+            token = playlistContinuationToken(pages.last())
+        }
+        return parseOwnPlaylist(pages, hasMore = token != null)
+    }
+
+    internal fun parseOwnPlaylist(pages: List<JsonObject>, hasMore: Boolean): OwnPlaylist {
+        // Not playlistTrackContainers: an empty playlist shows a shelf of suggestions instead.
+        val shelves = mutableListOf<JsonObject>()
+        pages.forEach {
+            collectObjects(it, "musicPlaylistShelfRenderer", shelves)
+            collectObjects(it, "appendContinuationItemsAction", shelves)
+        }
+        val tracks = shelves.flatMap(::parseSongRenderers).filter { it.videoId.isNotBlank() }.distinctBy { it.videoId }
+        val items = mutableListOf<JsonObject>().also { list -> shelves.forEach { collectObjects(it, "playlistItemData", list) } }
+        val otherPaging = mutableListOf<JsonObject>()
+        shelves.forEach { collectObjects(it, "nextContinuationData", otherPaging) }
+        val noSongs = mutableListOf<JsonObject>().also { collectObjects(pages.first(), "messageRenderer", it) }
+        val editable = mutableListOf<JsonObject>()
+        collectObjects(pages.first(), "musicEditablePlaylistDetailHeaderRenderer", editable)
+        return OwnPlaylist(
+            tracks = tracks,
+            videoIds = tracks.mapTo(LinkedHashSet()) { it.videoId } + items.mapNotNull { it.string("videoId") },
+            setVideoIds = items.mapNotNull { item ->
+                val video = item.string("videoId") ?: return@mapNotNull null
+                item.string("playlistSetVideoId")?.let { video to it }
+            }.toMap(),
+            isComplete = !hasMore && otherPaging.isEmpty() && (shelves.isNotEmpty() || noSongs.isNotEmpty()),
+            isEditable = editable.isNotEmpty(),
+        )
+    }
+
+    suspend fun rate(videoId: String, liked: Boolean) {
+        postSignedIn(if (liked) "like/like" else "like/removelike") {
+            put("target", buildJsonObject { put("videoId", videoId) })
+        }
+    }
+
+    /** Creates a private playlist and returns its id. */
+    suspend fun createPlaylist(title: String, videoIds: List<String>): String? = postSignedIn("playlist/create") {
+        // YouTube does not accept these two in a title.
+        put("title", title.filterNot { it == '<' || it == '>' }.ifBlank { "PixelPlayer" }.take(150))
+        put("privacyStatus", "PRIVATE")
+        put("videoIds", JsonArray(videoIds.map(::JsonPrimitive)))
+    }.string("playlistId")
+
+    suspend fun addToPlaylist(playlistId: String, videoIds: List<String>) = editPlaylist(
+        playlistId,
+        videoIds.map { video ->
+            buildJsonObject {
+                put("action", "ACTION_ADD_VIDEO")
+                put("addedVideoId", video)
+                put("dedupeOption", "DEDUPE_OPTION_SKIP")
+            }
+        },
+    )
+
+    /** [setVideoIds] by video id, from [fetchOwnPlaylist]. */
+    suspend fun removeFromPlaylist(playlistId: String, setVideoIds: Map<String, String>) = editPlaylist(
+        playlistId,
+        setVideoIds.map { (video, setVideo) ->
+            buildJsonObject {
+                put("action", "ACTION_REMOVE_VIDEO")
+                put("removedVideoId", video)
+                put("setVideoId", setVideo)
+            }
+        },
+    )
+
+    private suspend fun editPlaylist(playlistId: String, actions: List<JsonObject>) {
+        val status = postSignedIn("browse/edit_playlist") {
+            put("playlistId", playlistId)
+            put("actions", JsonArray(actions))
+        }.string("status")
+        if (status != "STATUS_SUCCEEDED") throw RefusedException("Playlist edit: $status")
+    }
+
+    /** Puts a song into the account's history, the way the web player reports a play. */
+    suspend fun reportPlayed(videoId: String) = withContext(Dispatchers.IO) {
+        val account = auth.connection.value
+        val root = postSignedIn("player") {
+            put("videoId", videoId)
+            put("playbackContext", buildJsonObject {
+                put("contentPlaybackContext", buildJsonObject {
+                    put("signatureTimestamp", System.currentTimeMillis() / 86_400_000L - 1)
+                })
+            })
+        }
+        val address = root.obj("playbackTracking")?.obj("videostatsPlaybackUrl")?.string("baseUrl")
+            ?.replace("s.youtube.com", "music.youtube.com")?.toHttpUrlOrNull()
+            ?.takeIf { it.host == "music.youtube.com" || it.host.endsWith(".youtube.com") }
+            ?: throw RefusedException("No playback address")
+        val nonce = (1..16).map { NONCE_LETTERS.random() }.joinToString("")
+        val request = Request.Builder()
+            .url(
+                address.newBuilder()
+                    .setQueryParameter("ver", "2")
+                    .setQueryParameter("c", "WEB_REMIX")
+                    .setQueryParameter("cpn", nonce)
+                    .build()
+            )
+            .header("User-Agent", WEB_USER_AGENT)
+            .header("Origin", MUSIC_ORIGIN)
+            .apply {
+                auth.cookieHeaderValue(account)?.let { header("Cookie", it) }
+                auth.authorizationHeaderValue(account = account)?.let { header("Authorization", it) }
+            }
+            .build()
+        http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw RefusedException("History HTTP ${response.code}")
+        }
+    }
+
     // ── Transport ───────────────────────────────────────────────────────────
 
     private suspend fun getWebConfig(): WebConfig {
@@ -725,6 +909,7 @@ class InnerTubeClient @Inject constructor(
         visitorData: String? = null,
         authenticated: Boolean = false,
         callTimeoutMs: Long? = null,
+        anonymousFallback: Boolean = true,
     ): JsonObject = withContext(Dispatchers.IO) {
         val account = auth.connection.value
         val useAuth = authenticated && account.isConnected
@@ -754,6 +939,9 @@ class InnerTubeClient @Inject constructor(
         call.execute().use { response ->
             if (!response.isSuccessful) {
                 if (useAuth && (response.code == 401 || response.code == 403)) {
+                    if (!anonymousFallback) {
+                        throw if (response.code == 401) SignedOutException() else RefusedException("HTTP 403")
+                    }
                     // Session expired mid-flight: fall back to anonymous once.
                     return@withContext post(
                         url = url,
@@ -764,6 +952,9 @@ class InnerTubeClient @Inject constructor(
                         authenticated = false,
                         callTimeoutMs = callTimeoutMs,
                     )
+                }
+                if (!anonymousFallback && response.code in 400..499 && response.code != 429) {
+                    throw RefusedException("HTTP ${response.code}")
                 }
                 throw IOException("InnerTube HTTP ${response.code}")
             }
@@ -1107,6 +1298,10 @@ class InnerTubeClient @Inject constructor(
         const val MUSIC_API = "$MUSIC_ORIGIN/youtubei/v1"
         const val HOME_BROWSE_ID = "FEmusic_home"
         const val HISTORY_BROWSE_ID = "FEmusic_history"
+        const val LIBRARY_PLAYLISTS_BROWSE_ID = "FEmusic_liked_playlists"
+        const val MAX_LIBRARY_PAGES = 20
+        const val MAX_OWN_PLAYLIST_PAGES = 60
+        val NONCE_LETTERS = ('a'..'z') + ('A'..'Z') + ('0'..'9')
         const val CHARTS_BROWSE_ID = "FEmusic_charts"
         /** Bounded: exists only to cap a pathological continuation loop. */
         const val SONG_SEARCH_FILTER = "EgWKAQIIAWoKEAkQBRAKEAMQBA=="

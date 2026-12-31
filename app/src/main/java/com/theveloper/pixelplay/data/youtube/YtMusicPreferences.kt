@@ -105,6 +105,20 @@ class YtMusicPreferences @Inject constructor(
         dataStore.edit { it[HOME_MIX_ENABLED_KEY] = enabled }
     }
 
+    /** Whether likes and playlists are kept the same here and in the account. */
+    val syncLibrary: Flow<Boolean> = preferences.map { it[SYNC_LIBRARY_KEY] ?: false }
+
+    suspend fun setSyncLibrary(enabled: Boolean) {
+        dataStore.edit { it[SYNC_LIBRARY_KEY] = enabled }
+    }
+
+    /** Whether songs played here appear in the account's history. */
+    val syncHistory: Flow<Boolean> = preferences.map { it[SYNC_HISTORY_KEY] ?: false }
+
+    suspend fun setSyncHistory(enabled: Boolean) {
+        dataStore.edit { it[SYNC_HISTORY_KEY] = enabled }
+    }
+
     /** Whether playback should prefer Opus/WebM over AAC/M4A when both exist. */
     val preferOpus: Flow<Boolean> = preferences.map { it[PREFER_OPUS_KEY] ?: false }
 
@@ -119,6 +133,8 @@ class YtMusicPreferences @Inject constructor(
         val PHOTO_URL_KEY = stringPreferencesKey("ytmusic_photo_url")
         val CONNECTED_AT_KEY = stringPreferencesKey("ytmusic_connected_at")
         val HOME_MIX_ENABLED_KEY = booleanPreferencesKey("ytmusic_home_mix_enabled")
+        val SYNC_LIBRARY_KEY = booleanPreferencesKey("ytmusic_sync_library")
+        val SYNC_HISTORY_KEY = booleanPreferencesKey("ytmusic_sync_history")
         val PREFER_OPUS_KEY = booleanPreferencesKey("ytmusic_prefer_opus")
     }
 }

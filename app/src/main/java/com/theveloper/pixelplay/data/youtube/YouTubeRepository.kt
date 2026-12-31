@@ -27,7 +27,7 @@ class YouTubeRepository @Inject constructor(
     private val extractor: YouTubeStreamExtractor,
     private val auth: YtMusicAuthManager,
     private val catalog: YouTubeCatalogStore,
-    preferences: YtMusicPreferences,
+    private val preferences: YtMusicPreferences,
 ) {
     val connection: Flow<YtConnection> = preferences.connection
     val homeMixEnabled: Flow<Boolean> = preferences.homeMixEnabled
@@ -198,6 +198,17 @@ class YouTubeRepository @Inject constructor(
 
     suspend fun recordPlayed(contentUri: String, artworkUrl: String?, durationMs: Long) {
         songFromUri(contentUri, artworkUrl, durationMs)?.let { catalog.recordPlayed(it) }
+    }
+
+    /** Adds the song to the account's history when that is switched on. */
+    suspend fun reportPlayed(contentUri: String) {
+        if (!preferences.syncHistory.first() || !isConnected()) return
+        val videoId = YtSongUri.track(contentUri, null)?.videoId ?: return
+        try {
+            innerTube.reportPlayed(videoId)
+        } catch (e: java.io.IOException) {
+            timber.log.Timber.w(e, "Could not add a song to the YouTube history")
+        }
     }
 
     fun toSong(track: YouTubeTrack): Song {

@@ -55,6 +55,15 @@ class PixelPlayApplication : Application(), ImageLoaderFactory, Configuration.Pr
     lateinit var localArtworkCoilFetcherFactory: dagger.Lazy<com.theveloper.pixelplay.data.image.LocalArtworkCoilFetcher.Factory>
 
     @Inject
+    lateinit var musicAlarmScheduler: dagger.Lazy<com.theveloper.pixelplay.data.automation.MusicAlarmScheduler>
+
+    @Inject
+    lateinit var autoDownloadScheduler: dagger.Lazy<com.theveloper.pixelplay.data.download.AutoDownloadScheduler>
+
+    @Inject
+    lateinit var youTubeSyncScheduler: dagger.Lazy<com.theveloper.pixelplay.data.youtube.sync.YouTubeSyncScheduler>
+
+    @Inject
     lateinit var themeStateHolder: dagger.Lazy<ThemeStateHolder>
 
     @Inject
@@ -121,6 +130,9 @@ class PixelPlayApplication : Application(), ImageLoaderFactory, Configuration.Pr
         ProcessLifecycleOwner.get().lifecycle.addObserver(appLifecycleObserver)
         advancedPerformanceDiagnosticsController.get().start(startupScope)
 
+        startupScope.launch { musicAlarmScheduler.get().scheduleAll() }
+        autoDownloadScheduler.get().start(startupScope)
+        youTubeSyncScheduler.get().start(startupScope)
         if (BuildConfig.UPDATE_URL.isNotEmpty()) {
             startupScope.launch { com.theveloper.pixelplay.data.update.UpdateWorker.schedule(this@PixelPlayApplication) }
         }
