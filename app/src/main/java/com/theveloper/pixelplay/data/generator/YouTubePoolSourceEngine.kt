@@ -85,26 +85,40 @@ class YouTubePoolSourceEngine @Inject constructor(
      * pool, and public charts pad anonymous sessions — then the blend is
      * shuffled so the shelf reads fresh on every home visit (LastWave's
      * recommendation remix ordering).
+     *
+     * [excludeKeys] (lowercased "artist|title" pairs) drops tracks the device
+     * already knows about — the caller passes the local library plus anything
+     * already played, so the shelf favours unheard music. [excludedVideoIds]
+     * keeps a forced refresh from repeating the tiles currently on screen.
+     * When the exclusions starve the pool the caller retries without them.
      */
-    suspend fun discover(limit: Int = 30): List<YouTubeTrack> = withContext(Dispatchers.IO) {
+    suspend fun discover(
+        limit: Int = 30,
+        excludeKeys: Set<String> = emptySet(),
+        excludedVideoIds: Set<String> = emptySet(),
+    ): List<YouTubeTrack> = withContext(Dispatchers.IO) {
         runCatching {
+            // Over-fetch so filtering still leaves a full shelf behind.
+            val fetchLimit = (limit * 2).coerceAtLeast(limit)
             val pool = mutableListOf<YouTubeTrack>()
             val historySeed = runCatching { innerTube.fetchHistory(limit = 1) }
                 .getOrDefault(emptyList())
                 .firstOrNull()
             if (historySeed != null) {
-                pool += runCatching { innerTube.fetchRadio(historySeed.videoId, limit / 2 + 10) }
+                pool += runCatching { innerTube.fetchRadio(historySeed.videoId, fetchLimit / 2 + 10) }
                     .getOrDefault(emptyList())
             }
-            pool += innerTube.fetchHomeSongs(limit)
-            if (pool.size < limit) {
-                innerTube.fetchCharts(limit).forEach { track ->
+            pool += innerTube.fetchHomeSongs(fetchLimit)
+            if (pool.size < fetchLimit) {
+                innerTube.fetchCharts(fetchLimit).forEach { track ->
                     if (pool.none { it.videoId == track.videoId }) pool += track
                 }
             }
             pool
                 .distinctBy { it.videoId }
                 .filter { it.videoId.isNotBlank() && it.title.isNotBlank() }
+                .filterNot { it.videoId in excludedVideoIds }
+                .filterNot { excludeKeys.isNotEmpty() && trackToKey(it) in excludeKeys }
                 .shuffled()
                 .take(limit)
         }.getOrElse { error ->

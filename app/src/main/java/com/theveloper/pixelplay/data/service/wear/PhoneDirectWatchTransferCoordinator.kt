@@ -77,7 +77,7 @@ class PhoneDirectWatchTransferCoordinator @Inject constructor(
     private val albumPaletteSeedCache = ConcurrentHashMap<Long, Int>()
     private val albumArtworkTransferCache = ConcurrentHashMap<Long, ByteArray>()
 
-    private data class OpenedSongSource(
+    internal data class OpenedSongSource(
         val inputStream: InputStream,
         val fileSize: Long,
         private val closeable: Closeable? = null,
@@ -314,7 +314,7 @@ class PhoneDirectWatchTransferCoordinator @Inject constructor(
         }
     }
 
-    private suspend fun openSongSource(
+    internal suspend fun openSongSource(
         song: Song,
         allowProxyStreaming: Boolean,
     ): OpenedSongSource? {

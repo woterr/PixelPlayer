@@ -60,6 +60,7 @@ import com.theveloper.pixelplay.data.preferences.AlbumArtPaletteStyle
 import com.theveloper.pixelplay.data.preferences.ThemePreferencesRepository
 import com.theveloper.pixelplay.data.preferences.UserPreferencesRepository
 import com.theveloper.pixelplay.data.preferences.AlbumArtQuality
+import com.theveloper.pixelplay.data.preferences.PlayerStyle
 import com.theveloper.pixelplay.data.preferences.ThemePreference
 import com.theveloper.pixelplay.data.repository.LyricsSearchResult
 import com.theveloper.pixelplay.data.repository.MusicRepository
@@ -204,6 +205,7 @@ class PlayerViewModel @Inject constructor(
     private val listeningStatsTracker: ListeningStatsTracker,
     private val dailyMixStateHolder: DailyMixStateHolder,
     private val lyricsStateHolder: LyricsStateHolder,
+    private val lyricsSyncManager: com.theveloper.pixelplay.data.lyrics.ml.LyricsSyncManager,
     private val castStateHolder: CastStateHolder,
     private val castRouteStateHolder: CastRouteStateHolder,
     private val queueStateHolder: QueueStateHolder,
@@ -228,7 +230,8 @@ class PlayerViewModel @Inject constructor(
     private val sessionToken: SessionToken,
     private val mediaControllerFactory: com.theveloper.pixelplay.data.media.MediaControllerFactory,
     private val ytMusicAuthManager: com.theveloper.pixelplay.data.youtube.YtMusicAuthManager,
-    private val youTubePoolEngine: com.theveloper.pixelplay.data.generator.YouTubePoolSourceEngine
+    private val youTubePoolEngine: com.theveloper.pixelplay.data.generator.YouTubePoolSourceEngine,
+    private val songLinkResolver: com.theveloper.pixelplay.data.youtube.SongLinkResolver
 ) : ViewModel() {
 
     private val _playerUiState = MutableStateFlow(PlayerUiState())
@@ -443,6 +446,28 @@ class PlayerViewModel @Inject constructor(
     val isQueueSheetVisible: StateFlow<Boolean> = _isQueueSheetVisible.asStateFlow()
     private val _isCastSheetVisible = MutableStateFlow(false)
     val isCastSheetVisible: StateFlow<Boolean> = _isCastSheetVisible.asStateFlow()
+    private val _pendingJamInviteCode = MutableStateFlow<String?>(null)
+    val pendingJamInviteCode: StateFlow<String?> = _pendingJamInviteCode.asStateFlow()
+
+    fun openJamInvite(code: String) {
+        _pendingJamInviteCode.value = code
+        _isSheetVisible.value = true
+        _isQueueSheetVisible.value = true
+    }
+
+    fun consumeJamInvite() {
+        _pendingJamInviteCode.value = null
+    }
+
+    fun applyTapSyncedLyrics(lyrics: Lyrics) {
+        val song = stablePlayerState.value.currentSong ?: return
+        lyricsStateHolder.applyAlignedLyrics(song, lyrics)
+    }
+
+    fun applyJamLyrics(lyrics: Lyrics) {
+        val song = stablePlayerState.value.currentSong ?: return
+        lyricsStateHolder.applyExternalLyrics(song, lyrics)
+    }
 
     val playerContentExpansionFraction = Animatable(0f)
 
@@ -483,6 +508,14 @@ class PlayerViewModel @Inject constructor(
             started = SharingStarted.Eagerly,
             initialValue = NavBarStyle.DEFAULT
         )
+
+    /** Eager, so that the first expansion already draws the chosen style instead of Classic. */
+    val playerStyle: StateFlow<PlayerStyle> = userPreferencesRepository.playerStyleFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, PlayerStyle.CLASSIC)
+
+    fun setPlayerStyle(style: PlayerStyle) {
+        viewModelScope.launch { userPreferencesRepository.setPlayerStyle(style) }
+    }
 
     val navBarCompactMode: StateFlow<Boolean> = userPreferencesRepository.navBarCompactModeFlow
         .stateIn(
@@ -861,6 +894,15 @@ class PlayerViewModel @Inject constructor(
             .launchIn(viewModelScope)
 
         viewModelScope.launch {
+            lyricsSyncManager.results.collect { result ->
+                lyricsStateHolder.showSyncedLyrics(result.song, result.lyrics, writeToFile = !result.generated)
+                sendToast(
+                    context.getString(if (result.generated) R.string.lyrics_generate_done else R.string.lyrics_sync_done)
+                )
+            }
+        }
+
+        viewModelScope.launch {
             lyricsStateHolder.songUpdates.collect { update: Pair<com.theveloper.pixelplay.data.model.Song, com.theveloper.pixelplay.data.model.Lyrics?> ->
                 val song = update.first
                 val lyrics = update.second
@@ -942,6 +984,26 @@ class PlayerViewModel @Inject constructor(
             val clampedVolume = volume.coerceIn(0f, 1f)
             it.volume = clampedVolume
             _trackVolume.value = clampedVolume
+        }
+    }
+
+    private var shareLinkJob: Job? = null
+
+    /**
+     * Copies the song's YouTube Music link. A YouTube song has it at hand; a local file
+     * is looked up first, and falls back to a search link when there is no sure match.
+     */
+    fun copyShareLink(song: Song) {
+        shareLinkJob?.cancel()
+        shareLinkJob = viewModelScope.launch {
+            val direct = songLinkResolver.directLink(song)
+            if (direct == null) sendToast(context.getString(R.string.share_link_finding))
+            val link = direct ?: songLinkResolver.resolve(song)
+            context.getSystemService(android.content.ClipboardManager::class.java)
+                ?.setPrimaryClip(android.content.ClipData.newPlainText(song.title, link.url))
+            sendToast(
+                context.getString(if (link.isExact) R.string.share_link_copied else R.string.share_link_copied_search)
+            )
         }
     }
 
@@ -1165,15 +1227,71 @@ class PlayerViewModel @Inject constructor(
      */
     val discoverSongs: StateFlow<ImmutableList<Song>> = _discoverSongs.asStateFlow()
 
+    private val _isDiscoverRefreshing = MutableStateFlow(false)
+    val isDiscoverRefreshing: StateFlow<Boolean> = _isDiscoverRefreshing.asStateFlow()
+
     private var discoverRefreshJob: Job? = null
 
-    fun refreshDiscoverSongs() {
+    /**
+     * Loads the Discover shelf, preferring songs that are neither in the
+     * device library nor in the playback history.
+     *
+     * [forceRefresh] is used by the shelf's refresh action: the tiles
+     * currently on screen are excluded as well, so every tap surfaces new
+     * YouTube Music material. If the exclusions drain the pool the request
+     * retries once without them rather than leaving the shelf empty.
+     */
+    fun refreshDiscoverSongs(forceRefresh: Boolean = false) {
         if (discoverRefreshJob?.isActive == true) return
         discoverRefreshJob = viewModelScope.launch {
-            val pool = youTubePoolEngine.discover(limit = DISCOVER_LIMIT)
-            _discoverSongs.value = youTubePoolEngine.toSongs(pool).toImmutableList()
+            _isDiscoverRefreshing.value = true
+            try {
+                val previousSongs = _discoverSongs.value
+                val playedSongIds = playbackHistory.value.map { it.songId }.toSet()
+                val libraryKeys = allSongsFlow.value.map { it.discoverKey() }.toSet()
+                val excludedKeys = buildSet {
+                    addAll(libraryKeys)
+                    if (forceRefresh) addAll(previousSongs.map { it.discoverKey() })
+                }
+                val excludedVideoIds = if (forceRefresh) {
+                    previousSongs.mapNotNull { it.youTubeId }.toSet()
+                } else {
+                    emptySet()
+                }
+
+                var pool = youTubePoolEngine.discover(
+                    limit = DISCOVER_LIMIT,
+                    excludeKeys = excludedKeys,
+                    excludedVideoIds = excludedVideoIds,
+                )
+                if (pool.size < 2 && (excludedKeys.isNotEmpty() || excludedVideoIds.isNotEmpty())) {
+                    // Too few fresh tracks would hide the whole shelf, so fall
+                    // back to a wider blend that may repeat known material.
+                    pool = youTubePoolEngine.discover(
+                        limit = DISCOVER_LIMIT,
+                        excludeKeys = libraryKeys,
+                    )
+                }
+                if (pool.size < 2) {
+                    pool = youTubePoolEngine.discover(limit = DISCOVER_LIMIT)
+                }
+
+                val freshSongs = youTubePoolEngine.toSongs(pool)
+                // Never-played tracks lead the shelf; previously played ones
+                // only pad it when there is not enough fresh material.
+                val (unplayed, played) = freshSongs.partition { it.id !in playedSongIds }
+                _discoverSongs.value = (unplayed + played)
+                    .distinctBy { it.id }
+                    .take(DISCOVER_LIMIT)
+                    .toImmutableList()
+            } finally {
+                _isDiscoverRefreshing.value = false
+            }
         }
     }
+
+    private fun Song.discoverKey(): String =
+        displayArtist.lowercase().trim() + "|" + title.lowercase().trim()
 
     val songCountFlow: StateFlow<Int> = musicRepository.getSongCountFlow()
         .stateIn(
@@ -1196,6 +1314,9 @@ class PlayerViewModel @Inject constructor(
 
     var searchQuery by mutableStateOf("")
         private set
+
+    val searchSuggestions: StateFlow<ImmutableList<String>> get() = searchStateHolder.suggestions
+    val isYouTubeSearchUnreachable: StateFlow<Boolean> get() = searchStateHolder.isYouTubeUnreachable
 
     fun updateSearchQuery(query: String) {
         searchQuery = query
@@ -2606,6 +2727,9 @@ class PlayerViewModel @Inject constructor(
     fun onSearchQuerySubmitted(query: String) {
         searchStateHolder.onSearchQuerySubmitted(query)
     }
+
+    suspend fun songsOf(collection: com.theveloper.pixelplay.data.youtube.YouTubeCollection): List<Song> =
+        searchStateHolder.songsOf(collection)
 
     fun performSearch(query: String) {
         searchStateHolder.performSearch(query)

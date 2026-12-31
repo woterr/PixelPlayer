@@ -3,8 +3,11 @@ package com.theveloper.pixelplay.presentation.viewmodel
 import com.theveloper.pixelplay.data.model.SearchFilterType
 import com.theveloper.pixelplay.data.model.SearchHistoryItem
 import com.theveloper.pixelplay.data.model.SearchResultItem
+import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.repository.MusicRepository
+import com.theveloper.pixelplay.data.youtube.YouTubeCollection
 import com.theveloper.pixelplay.data.youtube.YouTubeRepository
+import com.theveloper.pixelplay.data.youtube.YouTubeSearchCategory
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -17,6 +20,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
@@ -43,7 +47,6 @@ class SearchStateHolder @Inject constructor(
 ) {
     private companion object {
         const val SEARCH_DEBOUNCE_MS = 300L
-        const val YOUTUBE_RESULT_LIMIT = 20
     }
 
     private data class SearchRequest(
@@ -62,6 +65,14 @@ class SearchStateHolder @Inject constructor(
      */
     private val _isSearching = MutableStateFlow(false)
     val isSearching = _isSearching.asStateFlow()
+
+    /** True when the latest search could only cover the library. */
+    private val _isYouTubeUnreachable = MutableStateFlow(false)
+    val isYouTubeUnreachable = _isYouTubeUnreachable.asStateFlow()
+
+    /** Completions of the current query from YouTube Music. */
+    private val _suggestions = MutableStateFlow<ImmutableList<String>>(persistentListOf())
+    val suggestions = _suggestions.asStateFlow()
 
     private val _selectedSearchFilter = MutableStateFlow(SearchFilterType.ALL)
     val selectedSearchFilter = _selectedSearchFilter.asStateFlow()
@@ -108,59 +119,55 @@ class SearchStateHolder @Inject constructor(
                     try {
                         val currentFilter = _selectedSearchFilter.value
                         coroutineScope {
-                            var localResults: List<SearchResultItem> = emptyList()
-                            var youTubeResults: List<SearchResultItem> = emptyList()
+                            var library: List<SearchResultItem>? = null
+                            var youTube: List<SearchResultItem>? = null
 
                             fun publishResults() {
                                 if (request.requestId != latestSearchRequestId.get()) return
-                                // Local songs first, then YouTube Music matches,
-                                // then the remaining local categories. YouTube
-                                // items are already SongItems so no new UI path
-                                // is involved.
-                                val immutableResults = (localResults + youTubeResults)
-                                    .sortedWith(
-                                        compareBy { result ->
-                                            when (result) {
-                                                is SearchResultItem.SongItem ->
-                                                    if (result.song.isYouTube) 1 else 0
-                                                is SearchResultItem.AlbumItem -> 2
-                                                is SearchResultItem.ArtistItem -> 3
-                                                is SearchResultItem.PlaylistItem -> 4
-                                            }
-                                        }
-                                    )
-                                    .toImmutableList()
-                                if (_searchResults.value != immutableResults) {
-                                    _searchResults.value = immutableResults
+                                // Never YouTube alone: the library would then be inserted above
+                                // what is on screen, out of sight.
+                                if (library == null) return
+                                // A YouTube song saved to the library has the same id; list it once.
+                                val libraryIds = library.orEmpty()
+                                    .mapNotNullTo(HashSet()) { (it as? SearchResultItem.SongItem)?.song?.id }
+                                val results = library.orEmpty() + youTube.orEmpty().filterNot {
+                                    it is SearchResultItem.SongItem && it.song.id in libraryIds
                                 }
+                                _searchResults.value = results.toImmutableList()
+                                // The library keeps being observed after its first answer, so
+                                // "done" is when both have answered, not when both have ended.
+                                if (library != null && youTube != null) _isSearching.value = false
                             }
 
+                            // In parallel, so the network never delays the library.
                             launch {
-                                // YouTube Music is searched in parallel with the
-                                // local library, so remote latency never delays
-                                // local results.
-                                youTubeResults = loadYouTubeResults(normalizedQuery, currentFilter)
+                                youTube = loadYouTubeResults(request, currentFilter)
                                 publishResults()
                             }
                             launch {
                                 musicRepository.searchAll(normalizedQuery, currentFilter)
-                                    .collect { resultsList ->
-                                        localResults = resultsList
+                                    .catch { e ->
+                                        Timber.e(e, "Library search failed")
+                                        emit(emptyList())
+                                    }
+                                    .collect {
+                                        library = it
                                         publishResults()
                                     }
                             }
+                            launch {
+                                val suggestions = youTubeRepository.searchSuggestions(normalizedQuery)
+                                if (request.requestId == latestSearchRequestId.get()) {
+                                    _suggestions.value = suggestions.toImmutableList()
+                                }
+                            }
                         }
-                    } catch (_: CancellationException) {
-                        // Superseded by a newer query; ignore.
+                    } catch (cancellation: CancellationException) {
+                        // Superseded by a newer query.
+                        throw cancellation
                     } catch (e: Exception) {
                         if (request.requestId == latestSearchRequestId.get()) {
-                            Timber.e(e, "Error performing search for query: $normalizedQuery")
-                            _searchResults.value = persistentListOf()
-                        }
-                    } finally {
-                        // Only the newest request may clear the spinner; older
-                        // requests are cancelled when a new query arrives.
-                        if (request.requestId == latestSearchRequestId.get()) {
+                            Timber.e(e, "Error performing search")
                             _isSearching.value = false
                         }
                     }
@@ -169,22 +176,41 @@ class SearchStateHolder @Inject constructor(
     }
 
     fun updateSearchFilter(filterType: SearchFilterType) {
+        if (_selectedSearchFilter.value == filterType) return
         _selectedSearchFilter.value = filterType
+        // The old category's results must not pose as the new one's while it loads.
+        _searchResults.value = persistentListOf()
+        _isSearching.value = true
     }
 
-    private suspend fun loadYouTubeResults(
-        query: String,
-        filter: SearchFilterType,
-    ): List<SearchResultItem> {
-        if (filter != SearchFilterType.ALL && filter != SearchFilterType.SONGS) return emptyList()
+    private suspend fun loadYouTubeResults(request: SearchRequest, filter: SearchFilterType): List<SearchResultItem> {
+        val category = when (filter) {
+            SearchFilterType.ALL -> YouTubeSearchCategory.ALL
+            SearchFilterType.SONGS -> YouTubeSearchCategory.SONGS
+            SearchFilterType.ALBUMS -> YouTubeSearchCategory.ALBUMS
+            SearchFilterType.ARTISTS -> YouTubeSearchCategory.ARTISTS
+            SearchFilterType.PLAYLISTS -> YouTubeSearchCategory.PLAYLISTS
+        }
         return try {
-            youTubeRepository.searchSongs(query, YOUTUBE_RESULT_LIMIT)
-                .map { SearchResultItem.SongItem(it) }
+            val found = youTubeRepository.search(request.query, category)
+            found.songs.map { SearchResultItem.SongItem(it, fromYouTube = true) } +
+                found.collections.map { SearchResultItem.YouTubeItem(it) }
         } catch (cancellation: CancellationException) {
             throw cancellation
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Timber.w(e, "YouTube Music search failed")
+            if (request.requestId == latestSearchRequestId.get()) _isYouTubeUnreachable.value = true
             emptyList()
         }
+    }
+
+    suspend fun songsOf(collection: YouTubeCollection): List<Song> = try {
+        youTubeRepository.collectionSongs(collection)
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (e: Exception) {
+        Timber.w(e, "Could not load %s", collection.browseId)
+        emptyList()
     }
 
     fun loadSearchHistory(limit: Int = 15) {
@@ -219,8 +245,10 @@ class SearchStateHolder @Inject constructor(
         val normalizedQuery = query.trim()
 
         val requestId = latestSearchRequestId.incrementAndGet()
+        _isYouTubeUnreachable.value = false
 
         if (normalizedQuery.isBlank()) {
+            _suggestions.value = persistentListOf()
             if (_searchResults.value.isNotEmpty()) {
                 _searchResults.value = persistentListOf()
             }

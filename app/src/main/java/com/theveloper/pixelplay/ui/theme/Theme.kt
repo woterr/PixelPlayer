@@ -142,7 +142,10 @@ fun PixelPlayTheme(
             colorScheme = finalColorScheme,
             typography = Typography,
             shapes = Shapes,
-            content = content
-        )
+        ) {
+            CompositionLocalProvider(LocalAppGradients provides rememberAppGradients()) {
+                content()
+            }
+        }
     }
 }

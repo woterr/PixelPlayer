@@ -64,6 +64,7 @@ import androidx.compose.material3.*
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -259,6 +260,7 @@ fun LyricsSheet(
     onSetImmersiveTemporarilyDisabled: (Boolean) -> Unit,
     onSaveLyricsToFile: (Song, Lyrics, Boolean) -> Unit,
     onTranslateViaAi: () -> Unit,
+    onApplyTapToSync: (Lyrics) -> Unit,
     // BottomToggleRow Params
     isShuffleEnabled: Boolean,
     repeatMode: Int,
@@ -276,6 +278,7 @@ fun LyricsSheet(
     // Mirrors the player-sheet pattern: a plain Float in state drives graphicsLayer
     // at draw-phase (no recomposition per frame). 0f = fully visible, 1f = dismissed.
     var backProgress by remember { mutableFloatStateOf(1f) }
+    var showTapToSync by rememberSaveable { mutableStateOf(false) }
 
     // Draw-phase lambda provider — read only inside graphicsLayer so layout is never
     // re-triggered during the gesture (same technique as SheetVisualState).
@@ -1012,6 +1015,7 @@ fun LyricsSheet(
                 LyricsMoreBottomSheet(
                     onDismissRequest = { showMoreSheet = false },
                     sheetState = moreSheetState,
+                    currentSong = currentSong,
                     lyrics = lyrics,
                     showSyncedLyrics = showSyncedLyrics == true,
                     isSyncControlsVisible = showSyncControls,
@@ -1024,6 +1028,10 @@ fun LyricsSheet(
                     onToggleSyncControls = {
                         resetImmersiveTimer()
                         showSyncControls = !showSyncControls
+                    },
+                    onStartTapToSync = {
+                        showMoreSheet = false
+                        showTapToSync = true
                     },
                     isImmersiveTemporarilyDisabled = isImmersiveTemporarilyDisabled,
                     onSetImmersiveTemporarilyDisabled = {
@@ -1153,7 +1161,28 @@ fun LyricsSheet(
            }
        }
 
-      }
+       }
+    }
+
+    if (showTapToSync) {
+        val lines = stablePlayerState.lyrics?.synced?.map { it.line }
+            ?: stablePlayerState.lyrics?.plain
+            ?: emptyList()
+        LyricsTapToSyncDialog(
+            lines = lines,
+            positionProvider = { playbackPositionFlow.value },
+            onCancel = { showTapToSync = false },
+            onSave = { times ->
+                val synced = lines.mapIndexed { index, text ->
+                    com.theveloper.pixelplay.data.model.SyncedLine(
+                        time = times[index],
+                        line = text,
+                    )
+                }
+                onApplyTapToSync(Lyrics(synced = synced))
+                showTapToSync = false
+            },
+        )
     }
 }
 
@@ -1879,14 +1908,15 @@ fun LyricWordSpan(
                     val progress = if (!isActiveLine) {
                         0f
                     } else {
-                        resolveWordFillProgress(
-                            positionMs = positionProvider(),
-                            wordStartMs = word.time.toLong(),
-                            wordDurationMs = word.durationMs.toLong(),
-                            fallbackEndMs = wordEndTimeMs,
-                        )
+                        resolveLetterFillProgress(word, positionProvider() - LETTER_LEAD_CORRECTION_MS)
+                            ?: resolveWordFillProgress(
+                                positionMs = positionProvider(),
+                                wordStartMs = word.time.toLong(),
+                                wordDurationMs = word.durationMs.toLong(),
+                                fallbackEndMs = wordEndTimeMs,
+                            )
                     }
-                    drawWithKaraokeSweep(progress, textLayoutResult) { drawContent() }
+                    drawWithKaraokeSweep(progress, textLayoutResult, word.letters != null) { drawContent() }
                 }
             )
         }
@@ -1968,11 +1998,26 @@ private val LYRIC_GLOW_RADIUS = 8.dp
 internal fun ContentDrawScope.drawWithKaraokeSweep(
     progress: Float,
     layout: TextLayoutResult?,
+    byLetter: Boolean = false,
     content: () -> Unit
 ) {
     if (progress <= 0f) return
     if (progress >= 1f) {
         content()
+        return
+    }
+    if (byLetter && layout != null && layout.lineCount == 1) {
+        // Follow the glyphs: an "m" is wider than an "i", so letters and width do not match.
+        val sung = progress * layout.layoutInput.text.length
+        val letter = sung.toInt()
+        val from = layout.getHorizontalPosition(letter, usePrimaryDirection = true)
+        val until = layout.getHorizontalPosition(letter + 1, usePrimaryDirection = true)
+        val edge = from + (until - from) * (sung - letter)
+        if (layout.getParagraphDirection(0) == ResolvedTextDirection.Rtl) {
+            clipRect(left = edge) { content() }
+        } else {
+            clipRect(right = edge) { content() }
+        }
         return
     }
     if (layout == null || layout.lineCount <= 1) {
@@ -2276,6 +2321,24 @@ internal fun resolveWordFillProgress(
     return 1f - (1f - linear).pow(1.4f)
 }
 
+/**
+ * How much of [word] has been sung, `0f..1f` of its letters, or null when its letters are
+ * not timed. Each letter fills while it is sung, until the next one begins.
+ */
+internal fun resolveLetterFillProgress(word: SyncedWord, positionMs: Long): Float? {
+    val letters = word.letters?.takeIf { it.isNotEmpty() && it.size == word.word.length } ?: return null
+    val at = positionMs - word.time
+    if (at <= 0) return 0f
+    if (at >= word.durationMs) return 1f
+    val next = letters.indexOfFirst { it > at }.let { if (it < 0) letters.size else it }
+    if (next == 0) return 0f
+    val start = letters[next - 1]
+    // Letters timed together, such as a syllable or a letter and its accent, share the time.
+    val current = letters.indexOf(start)
+    val end = letters.getOrElse(next) { word.durationMs }.coerceAtLeast(start + 1)
+    return (current + (next - current) * (at - start).toFloat() / (end - start)).coerceIn(0f, letters.size.toFloat()) / letters.size
+}
+
 private const val MAX_LEGACY_WORD_DURATION_MS = 1_500L
 
 /**
@@ -2310,6 +2373,9 @@ internal fun resolveLineFillFractions(
  * separate from the user's manual lyrics sync offset so both still apply.
  */
 private const val LYRICS_VISUAL_LEAD_MS = 120L
+
+/** Letters are timed to where they are heard, so most of that lead would show them early. */
+private const val LETTER_LEAD_CORRECTION_MS = 80L
 
 internal fun resolveSeekPositionMs(
     lineTimeMs: Long,

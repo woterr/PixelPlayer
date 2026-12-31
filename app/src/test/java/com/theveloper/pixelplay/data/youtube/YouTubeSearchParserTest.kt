@@ -1,0 +1,58 @@
+package com.theveloper.pixelplay.data.youtube
+
+import com.google.common.truth.Truth.assertThat
+import io.mockk.mockk
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import org.junit.jupiter.api.Test
+
+/** Cut down from a live answer to "sabrina carpenter espresso". */
+class YouTubeSearchParserTest {
+    private val client = InnerTubeClient(mockk(relaxed = true), mockk(relaxed = true))
+
+    private fun row(title: String, subtitle: String, extra: String) = """
+        {"musicResponsiveListItemRenderer":{$extra,"flexColumns":[
+          {"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"$title"}]}}},
+          {"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[$subtitle]}}}]}}"""
+
+    private fun browse(id: String, type: String) = """
+        "navigationEndpoint":{"browseEndpoint":{"browseId":"$id","browseEndpointContextSupportedConfigs":
+        {"browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_$type"}}}}"""
+
+    private val sabrina = """{"text":"Sabrina Carpenter",${browse("UCsabrina", "ARTIST")}}"""
+    private val root = Json.parseToJsonElement(
+        """{"contents":[
+        ${row("Espresso", """$sabrina,{"text":" • "},{"text":"2:56"}""", """"playlistItemData":{"videoId":"abcdefghijk"}""")},
+        ${row("Short n' Sweet", """{"text":"Album"},{"text":" • "},$sabrina""", browse("MPREb_1", "ALBUM") + ""","overlay":{"watchEndpoint":{"videoId":"zzzzzzzzzzz"}}""")},
+        ${row("Sabrina Carpenter", """{"text":"Artist"}""", browse("UCsabrina", "ARTIST"))},
+        ${row("Workout", """{"text":"Playlist"}""", browse("VLPL1", "PLAYLIST"))},
+        ${row("A podcast", """{"text":"Podcast"}""", browse("MPSP1", "PODCAST_SHOW_DETAIL_PAGE"))}
+        ]}"""
+    ).jsonObject
+
+    @Test
+    fun `an album that carries a video id is not listed as a song`() {
+        val songs = client.parseSongRows(root)
+        assertThat(songs.map { it.title }).containsExactly("Espresso")
+        assertThat(songs.single().artist).isEqualTo("Sabrina Carpenter")
+        assertThat(songs.single().durationSeconds).isEqualTo(176)
+    }
+
+    @Test
+    fun `albums artists and playlists are told apart and podcasts left out`() {
+        val found = client.parseCollections(root)
+        assertThat(found.map { it.kind to it.browseId }).containsExactly(
+            YouTubeCollection.Kind.ALBUM to "MPREb_1",
+            YouTubeCollection.Kind.ARTIST to "UCsabrina",
+            YouTubeCollection.Kind.PLAYLIST to "VLPL1",
+        ).inOrder()
+        assertThat(found.first().artistName).isEqualTo("Sabrina Carpenter")
+    }
+
+    @Test
+    fun `featured playlists must share a real word with the query`() {
+        assertThat(client.sharesWord("short n sweet", "Bollywood Romantic Moments")).isFalse()
+        assertThat(client.sharesWord("short n sweet", "Rock N Roll")).isFalse()
+        assertThat(client.sharesWord("work out", "Workout Beats")).isTrue()
+    }
+}

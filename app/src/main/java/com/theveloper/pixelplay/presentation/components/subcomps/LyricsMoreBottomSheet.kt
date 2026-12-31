@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material.icons.Icons
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.BrightnessHigh
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -56,8 +58,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.data.model.Lyrics
+import com.theveloper.pixelplay.data.model.Song
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.theveloper.pixelplay.presentation.components.ToggleSegmentButton
 import com.theveloper.pixelplay.presentation.components.player.BottomToggleRow
+import com.theveloper.pixelplay.presentation.viewmodel.LyricsSyncViewModel
 import androidx.compose.ui.text.style.TextOverflow
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -72,6 +78,7 @@ fun LyricsMoreBottomSheet(
     onResetImportedLyrics: () -> Unit,
     onTranslateViaAi: () -> Unit,
     onToggleSyncControls: () -> Unit,
+    onStartTapToSync: () -> Unit = {},
     isImmersiveTemporarilyDisabled: Boolean,
     onSetImmersiveTemporarilyDisabled: (Boolean) -> Unit,
     keepScreenOn: Boolean,
@@ -98,10 +105,18 @@ fun LyricsMoreBottomSheet(
     accentColor: Color = MaterialTheme.colorScheme.primary,
     onAccentColor: Color = MaterialTheme.colorScheme.onPrimary,
     tertiaryColor: Color = MaterialTheme.colorScheme.tertiary,
-    onTertiaryColor: Color = MaterialTheme.colorScheme.onTertiary
+    onTertiaryColor: Color = MaterialTheme.colorScheme.onTertiary,
+    currentSong: Song?,
+    lyricsSyncViewModel: LyricsSyncViewModel = hiltViewModel(),
+    featureFlagsViewModel: com.theveloper.pixelplay.presentation.viewmodel.FeatureFlagsViewModel = hiltViewModel(),
 ) {
     val navigationBarsPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var showResetDialog by remember { mutableStateOf(false) }
+    val syncState by lyricsSyncViewModel.state.collectAsStateWithLifecycle()
+    val wordAlignmentEnabled by featureFlagsViewModel.lyricsWordAlignment.collectAsStateWithLifecycle()
+    val tapToSyncEnabled by featureFlagsViewModel.lyricsTapToSync.collectAsStateWithLifecycle()
+    val canAlignWords = !lyrics?.synced.isNullOrEmpty()
+    val canTapSync = !lyrics?.plain.isNullOrEmpty() || canAlignWords
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -124,6 +139,35 @@ fun LyricsMoreBottomSheet(
             // No Title - "Expressive" relies on visual grouping
 
             val itemBackgroundColor = contentColor.copy(alpha = 0.08f)
+
+            if (wordAlignmentEnabled) {
+                LyricsSyncListItem(
+                    songId = currentSong?.id,
+                    lyrics = lyrics,
+                    state = syncState,
+                    containerColor = itemBackgroundColor,
+                    onStart = { currentSong?.let { lyricsSyncViewModel.start(it, lyrics) } },
+                    onCancel = lyricsSyncViewModel::cancel,
+                )
+                LyricsModelDownloadDialog(
+                    state = syncState,
+                    onConfirm = lyricsSyncViewModel::confirmDownload,
+                    onDismiss = lyricsSyncViewModel::dismiss,
+                )
+            }
+
+            if (tapToSyncEnabled) {
+                ListItem(
+                    headlineContent = { Text("Tap to sync") },
+                    supportingContent = { Text("Tap each line as it starts") },
+                    leadingContent = { Icon(Icons.Rounded.TouchApp, contentDescription = null) },
+                    colors = ListItemDefaults.colors(containerColor = itemBackgroundColor),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable(enabled = canTapSync) { onStartTapToSync() },
+                )
+            }
 
             // Lyrics Actions Group
             Column(

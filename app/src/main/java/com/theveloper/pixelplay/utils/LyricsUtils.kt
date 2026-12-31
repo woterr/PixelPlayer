@@ -803,6 +803,8 @@ object LyricsUtils {
                                         startsNewWord = startsNewWord
                                     )
                                 )
+                            } else {
+                                closeWord(words, wordTimestamp.toInt())
                             }
                         } else {
                             // Preserve only leading untagged text as a timed word.
@@ -904,6 +906,27 @@ object LyricsUtils {
             }
             Lyrics(plain = processedPlain)
         }
+    }
+
+    /**
+     * Handles a tag without text, which marks where the word before it ends. If that word came
+     * in several pieces (letters, see JamLyricsCodec) they become one word that remembers when
+     * each letter starts: letters drawn one by one would lose kerning and, in scripts such as
+     * Devanagari, their shape.
+     */
+    private fun closeWord(words: MutableList<SyncedWord>, endMs: Int) {
+        val from = words.indexOfLast { it.startsNewWord }
+        if (from < 0) return
+        val pieces = words.subList(from, words.size)
+        val first = pieces.first()
+        if (endMs <= first.time || endMs < pieces.last().time || pieces.any { it.time < first.time }) return
+        val whole = first.copy(
+            word = pieces.joinToString("") { it.word },
+            durationMs = endMs - first.time,
+            letters = if (pieces.size == 1) null else pieces.flatMap { piece -> List(piece.word.length) { piece.time - first.time } },
+        )
+        pieces.clear()
+        words += whole
     }
 
     // ── Kugou / Paxsenix word-by-word helpers ─────────────────────────────

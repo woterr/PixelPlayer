@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home top bar Gemini voice entry point -->
+    <string name="topbar_cd_gemini">Ask Gemini</string>
+
+    <!-- Gemini voice sheet -->
+    <string name="gemini_voice_title">Ask Gemini</string>
+    <string name="gemini_voice_hint">Tap to speak — play a song, queue one, pause, shuffle…</string>
+    <string name="gemini_voice_listening">Listening…</string>
+    <string name="gemini_voice_talk_again">Talk again</string>
+    <string name="gemini_voice_close">Close</string>
+    <string name="gemini_voice_talk">Start listening</string>
+    <string name="gemini_voice_stop">Stop listening</string>
+
+    <!-- Compact capabilities popover, opened from the info icon -->
+    <string name="gemini_voice_capabilities_open">What I can do</string>
+    <string name="gemini_voice_capabilities_title">What I can do</string>
+    <string name="gemini_voice_capability_play">Play songs, albums &amp; playlists</string>
+    <string name="gemini_voice_capability_queue">Queue a song or play it next</string>
+    <string name="gemini_voice_capability_controls">Pause, resume, next, previous</string>
+    <string name="gemini_voice_capability_shuffle">Shuffle, repeat &amp; volume</string>
+    <string name="gemini_voice_capability_like">Like the current song</string>
+    <string name="gemini_voice_capability_general">Ask general questions</string>
+</resources>

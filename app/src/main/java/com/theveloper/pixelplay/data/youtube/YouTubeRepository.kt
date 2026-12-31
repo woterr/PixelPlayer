@@ -88,6 +88,31 @@ class YouTubeRepository @Inject constructor(
         extractor.invalidatePlayerState(videoId)
     }
 
+    /** Throws when YouTube Music cannot be reached. */
+    suspend fun search(query: String, category: YouTubeSearchCategory): YouTubeSearchResult =
+        innerTube.search(query, category).let { page ->
+            YouTubeSearchResult(page.tracks.map(::toSong).distinctBy { it.id }, page.collections)
+        }
+
+    suspend fun searchSuggestions(input: String): List<String> = innerTube.searchSuggestions(input)
+
+    /**
+     * Songs of a search result. Album pages list neither artist nor cover per song, only a
+     * play count where the artist would be, so those come from the album itself.
+     */
+    suspend fun collectionSongs(collection: YouTubeCollection): List<Song> {
+        val isAlbum = collection.kind == YouTubeCollection.Kind.ALBUM
+        return innerTube.fetchCollectionSongs(collection.browseId).map { track ->
+            toSong(
+                track.copy(
+                    artist = collection.artistName?.takeIf { isAlbum } ?: track.artist,
+                    album = track.album ?: collection.title.takeIf { isAlbum },
+                    artworkUrl = track.artworkUrl ?: collection.artworkUrl,
+                )
+            )
+        }.distinctBy { it.id }
+    }
+
     fun toSong(track: YouTubeTrack): Song {
         val artistName = track.artist.ifBlank { "YouTube Music" }
         val albumName = track.album?.takeIf { it.isNotBlank() } ?: "YouTube Music"

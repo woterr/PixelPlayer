@@ -1,5 +1,6 @@
 package com.theveloper.pixelplay.presentation.viewmodel
 
+import com.theveloper.pixelplay.data.preferences.PlayerStyle
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -46,6 +47,7 @@ import com.theveloper.pixelplay.data.preferences.NavBarStyle
 import com.theveloper.pixelplay.data.ai.GeminiModel
 import com.theveloper.pixelplay.data.ai.provider.AiClientFactory
 import com.theveloper.pixelplay.data.ai.provider.AiProvider
+import com.theveloper.pixelplay.data.ai.provider.ApiKeySanitizer
 import com.theveloper.pixelplay.data.preferences.LaunchTab
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.service.player.HiFiCapabilityChecker
@@ -952,6 +954,13 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    val playerStyle: StateFlow<PlayerStyle> = userPreferencesRepository.playerStyleFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlayerStyle.CLASSIC)
+
+    fun setPlayerStyle(style: PlayerStyle) {
+        viewModelScope.launch { userPreferencesRepository.setPlayerStyle(style) }
+    }
+
     fun setLaunchTab(tab: String) {
         viewModelScope.launch {
             userPreferencesRepository.setLaunchTab(tab)
@@ -1255,18 +1264,22 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingModels = true, modelsFetchError = null) }
             try {
+                val cleanApiKey = ApiKeySanitizer.sanitize(apiKey)
+                if (cleanApiKey.isBlank()) {
+                    throw IllegalArgumentException("API Key is required")
+                }
                 val provider = AiProvider.fromString(providerName)
                 val models = if (provider == AiProvider.GEMINI) {
-                    geminiModelService.fetchAvailableModels(apiKey).getOrThrow()
+                    geminiModelService.fetchAvailableModels(cleanApiKey).getOrThrow()
                 } else {
                     val baseUrl = if (provider.hasConfigurableUrl)
                         aiPreferencesRepository.getBaseUrl(provider).first()
                     else ""
                     val aiClient = if (provider.hasConfigurableUrl)
-                        aiClientFactory.createClientWithUrl(provider, apiKey, baseUrl)
+                        aiClientFactory.createClientWithUrl(provider, cleanApiKey, baseUrl)
                     else
-                        aiClientFactory.createClient(provider, apiKey)
-                    aiClient.getAvailableModels(apiKey)
+                        aiClientFactory.createClient(provider, cleanApiKey)
+                    aiClient.getAvailableModels(cleanApiKey)
                         .map { it.trim() }
                         .filter { it.isNotBlank() }
                         .distinct()

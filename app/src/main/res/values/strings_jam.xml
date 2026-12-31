@@ -1,0 +1,33 @@
+<resources>
+    <string name="jam_title">Pixel Jam</string>
+    <string name="jam_subtitle">Listen together, wherever you are</string>
+    <string name="jam_display_name">Your name</string>
+    <string name="jam_start">Start a Jam</string>
+    <string name="jam_join_hint">Enter a 6-character code</string>
+    <string name="jam_join">Join</string>
+    <string name="jam_or">or</string>
+    <string name="jam_code">Code</string>
+    <string name="jam_copy">Copy</string>
+    <string name="jam_share">Share</string>
+    <string name="jam_leave">Leave</string>
+    <string name="jam_end">End Jam</string>
+    <string name="jam_participants">Listeners</string>
+    <string name="jam_mode_collaborative">Collaborative</string>
+    <string name="jam_mode_host_only">Host controls</string>
+    <string name="jam_nothing_playing">Nothing playing yet</string>
+    <string name="jam_sync_here">Play on this device</string>
+    <string name="jam_add_current">Add current song</string>
+    <string name="jam_queue">Queue</string>
+    <string name="jam_not_configured">Firebase is not configured. Add the project credentials to enable cross-network Jam.</string>
+    <string name="jam_disabled">Pixel Jam is disabled.</string>
+    <string name="jam_vote_skip">Vote skip</string>
+    <string name="jam_remove">Remove</string>
+    <string name="jam_host_badge">Host</string>
+    <string name="queue_cd_start_pixel_jam">Start Pixel Jam</string>
+    <string name="share_scan_to_play">Scan to open in PixelPlayer</string>
+    <string name="share_youtube_link">Share YouTube link</string>
+    <string name="share_search_link">Share YouTube search</string>
+    <string name="share_app_link">Share PixelPlayer link</string>
+    <string name="share_copy_link">Copy link</string>
+    <string name="share_search_fallback">No exact YouTube match for this track. A YouTube search link will be shared instead.</string>
+</resources>

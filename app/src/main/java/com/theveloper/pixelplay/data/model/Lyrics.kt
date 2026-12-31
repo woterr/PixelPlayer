@@ -37,5 +37,10 @@ data class SyncedWord(
      * fill until the next word starts", so older LRC-sourced lyrics keep
      * working unchanged.
      */
-    val durationMs: Int = 0
+    val durationMs: Int = 0,
+    /**
+     * When each character of [word] begins, in ms after [time], from the on-device
+     * alignment. Same length as [word]; null when only the word itself is timed.
+     */
+    val letters: List<Int>? = null
 )

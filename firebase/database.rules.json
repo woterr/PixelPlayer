@@ -1,0 +1,71 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "codes": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && (!data.exists() || data.child('expiresAt').val() < now)",
+        ".validate": "newData.hasChildren(['roomId', 'expiresAt']) && newData.child('roomId').isString() && newData.child('expiresAt').isNumber()"
+      }
+    },
+
+    "rooms": {
+      "$roomId": {
+        ".read": "auth != null && data.child('members').child(auth.uid).exists()",
+        ".write": "auth != null && !data.exists()",
+
+        "members": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid"
+          }
+        },
+
+        "playback": {
+          ".write": "auth != null && root.child('rooms').child($roomId).child('members').child(auth.uid).exists() && (root.child('rooms').child($roomId).child('hostUid').val() === auth.uid || root.child('rooms').child($roomId).child('mode').val() === 'collaborative')"
+        },
+
+        "queue": {
+          "$itemId": {
+            ".write": "auth != null && root.child('rooms').child($roomId).child('members').child(auth.uid).exists()"
+          }
+        },
+
+        "lyrics": {
+          "$trackKey": {
+            ".write": "auth != null && root.child('rooms').child($roomId).child('members').child(auth.uid).exists()",
+            ".validate": "newData.hasChild('lrc') && newData.child('lrc').isString() && newData.child('lrc').val().length <= 65536"
+          }
+        },
+
+        "votes": {
+          "$itemId": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid"
+            }
+          }
+        },
+
+        "hostUid": {
+          ".write": "auth != null && root.child('rooms').child($roomId).child('hostUid').val() === auth.uid"
+        },
+        "coHostUid": {
+          ".write": "auth != null && root.child('rooms').child($roomId).child('hostUid').val() === auth.uid"
+        },
+        "mode": {
+          ".write": "auth != null && root.child('rooms').child($roomId).child('hostUid').val() === auth.uid"
+        },
+        "currentItemId": {
+          ".write": "auth != null && root.child('rooms').child($roomId).child('hostUid').val() === auth.uid"
+        },
+        "hostOnline": {
+          ".write": "auth != null && root.child('rooms').child($roomId).child('hostUid').val() === auth.uid"
+        },
+        "expiresAt": {
+          ".write": "auth != null && root.child('rooms').child($roomId).child('hostUid').val() === auth.uid"
+        }
+      }
+    }
+  }
+}

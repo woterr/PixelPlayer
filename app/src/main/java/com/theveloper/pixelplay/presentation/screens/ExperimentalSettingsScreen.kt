@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.LinearScale
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.rounded.LinearScale
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Rectangle
 import androidx.compose.material.icons.rounded.Title
@@ -87,9 +88,15 @@ fun ExperimentalSettingsScreen(
     navController: NavController,
     playerViewModel: PlayerViewModel,
     onNavigationIconClick: () -> Unit,
-    settingsViewModel: SettingsViewModel = hiltViewModel()
+    settingsViewModel: SettingsViewModel = hiltViewModel(),
+    featureFlagsViewModel: com.theveloper.pixelplay.presentation.viewmodel.FeatureFlagsViewModel = hiltViewModel(),
+    lyricsSyncViewModel: com.theveloper.pixelplay.presentation.viewmodel.LyricsSyncViewModel = hiltViewModel(),
 ) {
+    val lyricsModelBytes by lyricsSyncViewModel.storedBytes.collectAsStateWithLifecycle()
     val uiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+    val jamEnabled by featureFlagsViewModel.jamEnabled.collectAsStateWithLifecycle()
+    val wordAlignmentEnabled by featureFlagsViewModel.lyricsWordAlignment.collectAsStateWithLifecycle()
+    val tapToSyncEnabled by featureFlagsViewModel.lyricsTapToSync.collectAsStateWithLifecycle()
 
     val transitionState = remember { MutableTransitionState(false) }
     LaunchedEffect(true) { transitionState.targetState = true }
@@ -180,6 +187,90 @@ fun ExperimentalSettingsScreen(
             contentPadding = PaddingValues(top = currentTopBarHeightDp + 8.dp),
             modifier = Modifier.fillMaxSize()
         ) {
+            item(key = "pixel_jam_flags_section") {
+                SettingsSection(
+                    title = "Pixel Jam & Lyrics",
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = Color.Transparent,
+                        modifier = Modifier.padding(horizontal = 0.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            SwitchSettingItem(
+                                title = "Pixel Jam",
+                                subtitle = "Enable listening rooms and the Jam button",
+                                checked = jamEnabled,
+                                onCheckedChange = featureFlagsViewModel::setJamEnabled,
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MusicNote,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                            )
+                            SwitchSettingItem(
+                                title = stringResource(R.string.lyrics_sync_setting_title),
+                                subtitle = stringResource(R.string.lyrics_sync_setting_subtitle),
+                                checked = wordAlignmentEnabled,
+                                onCheckedChange = featureFlagsViewModel::setLyricsWordAlignment,
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MusicNote,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                            )
+                            if (lyricsModelBytes > 0) {
+                                SettingsItem(
+                                    title = stringResource(R.string.lyrics_model_storage_title),
+                                    subtitle = stringResource(
+                                        R.string.lyrics_model_storage_subtitle,
+                                        android.text.format.Formatter.formatShortFileSize(
+                                            androidx.compose.ui.platform.LocalContext.current,
+                                            lyricsModelBytes,
+                                        ),
+                                    ),
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Delete,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.secondary
+                                        )
+                                    },
+                                    onClick = lyricsSyncViewModel::deleteModels,
+                                )
+                            }
+                            SwitchSettingItem(
+                                title = "Tap to sync",
+                                subtitle = "Tap each lyric line to set its timing",
+                                checked = tapToSyncEnabled,
+                                onCheckedChange = featureFlagsViewModel::setLyricsTapToSync,
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MusicNote,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
             item(key = "player_ui_tweaks_section") {
                 SettingsSection(
                     title = stringResource(R.string.settings_exp_player_ui_tweaks_section),

@@ -1,5 +1,10 @@
 package com.theveloper.pixelplay.data.youtube
 
+import com.theveloper.pixelplay.data.repository.SearchMatcher
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.async
 import android.util.Log
 import java.io.IOException
 import java.util.Locale
@@ -99,8 +104,130 @@ class InnerTubeClient @Inject constructor(
         val filtered = runCatching { runSearch(SONG_SEARCH_FILTER) }.getOrDefault(emptyList())
         val result = if (filtered.isNotEmpty()) filtered else runCatching { runSearch(null) }.getOrDefault(emptyList())
         val tracks = result.distinctBy { it.videoId }.filter { it.videoId.isNotBlank() }.take(limit)
-        synchronized(searchCache) { searchCache[normalized] = tracks }
+        // An empty list may just be a dropped connection; remembering it would hide the song for good.
+        if (tracks.isNotEmpty()) synchronized(searchCache) { searchCache[normalized] = tracks }
         tracks
+    }
+
+    private val pageCache = object : LinkedHashMap<Pair<String, YouTubeSearchCategory>, YouTubeSearchPage>(24, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<Pair<String, YouTubeSearchCategory>, YouTubeSearchPage>?
+        ): Boolean = size > 24
+    }
+
+    /**
+     * Searches YouTube Music the way its own search page does, one [category] at a time or
+     * all together. Unlike [searchSongs] this throws when YouTube Music cannot be reached,
+     * so that "offline" and "no such song" can be told apart.
+     */
+    suspend fun search(query: String, category: YouTubeSearchCategory): YouTubeSearchPage {
+        val text = query.trim()
+        if (text.isEmpty()) return YouTubeSearchPage()
+        val key = text.lowercase() to category
+        synchronized(pageCache) { pageCache[key] }?.let { return it }
+        val page = when (category) {
+            YouTubeSearchCategory.SONGS -> YouTubeSearchPage(tracks = parseSongRows(searchRequest(text, SONG_SEARCH_FILTER)))
+            YouTubeSearchCategory.ALBUMS -> YouTubeSearchPage(collections = parseCollections(searchRequest(text, ALBUM_SEARCH_FILTER)))
+            YouTubeSearchCategory.ARTISTS -> YouTubeSearchPage(collections = parseCollections(searchRequest(text, ARTIST_SEARCH_FILTER)))
+            YouTubeSearchCategory.PLAYLISTS -> both(
+                { parseCollections(searchRequest(text, FEATURED_PLAYLIST_SEARCH_FILTER)) },
+                { parseCollections(searchRequest(text, COMMUNITY_PLAYLIST_SEARCH_FILTER)) },
+            ).let { (featured, community) ->
+                // The featured answer is padded with popular playlists that have nothing to do with the query.
+                val related = featured.orEmpty().filter { sharesWord(text, it.title) }
+                YouTubeSearchPage(collections = (related + community.orEmpty()).distinctBy { it.browseId })
+            }
+            // The mixed page is mostly videos, so its songs come from the songs filter instead.
+            YouTubeSearchCategory.ALL -> both(
+                { parseSongRows(searchRequest(text, SONG_SEARCH_FILTER)) },
+                { parseCollections(searchRequest(text, null)) },
+            ).let { (tracks, collections) -> YouTubeSearchPage(tracks.orEmpty(), collections.orEmpty()) }
+        }
+        if (page.tracks.isNotEmpty() || page.collections.isNotEmpty()) {
+            synchronized(pageCache) { pageCache[key] = page }
+        }
+        return page
+    }
+
+    /** Runs both at once. One may fail (null); when both do, the first failure is thrown. */
+    private suspend fun <A, B> both(first: suspend () -> A, second: suspend () -> B): Pair<A?, B?> = coroutineScope {
+        val a = async { runCatching { first() } }
+        val b = async { runCatching { second() } }
+        val one = a.await()
+        val two = b.await()
+        // runCatching also caught a cancellation of this search; let it through.
+        coroutineContext.ensureActive()
+        if (one.isFailure && two.isFailure) one.getOrThrow()
+        one.getOrNull() to two.getOrNull()
+    }
+
+    private suspend fun searchRequest(query: String, params: String?): JsonObject = withContext(Dispatchers.IO) {
+        val config = getWebConfig()
+        post(
+            url = "$MUSIC_API/search?key=${config.apiKey}&prettyPrint=false",
+            body = buildJsonObject {
+                put("context", context("WEB_REMIX", config.clientVersion, config.visitorData, authenticated = false))
+                put("query", query)
+                if (params != null) put("params", params)
+            },
+            clientName = "WEB_REMIX",
+            clientVersion = config.clientVersion,
+            visitorData = config.visitorData,
+            callTimeoutMs = 10_000L,
+        )
+    }
+
+    /** What YouTube Music would complete [input] to; empty when it cannot be reached. */
+    suspend fun searchSuggestions(input: String): List<String> = withContext(Dispatchers.IO) {
+        try {
+            val config = getWebConfig()
+            val root = post(
+                url = "$MUSIC_API/music/get_search_suggestions?key=${config.apiKey}&prettyPrint=false",
+                body = buildJsonObject {
+                    put("context", context("WEB_REMIX", config.clientVersion, config.visitorData, authenticated = false))
+                    put("input", input)
+                },
+                clientName = "WEB_REMIX",
+                clientVersion = config.clientVersion,
+                visitorData = config.visitorData,
+                callTimeoutMs = 5_000L,
+            )
+            val rows = mutableListOf<JsonObject>()
+            collectObjects(root, "searchSuggestionRenderer", rows)
+            rows.mapNotNull { it.obj("suggestion")?.runsText() }
+        } catch (e: IOException) {
+            emptyList()
+        }
+    }
+
+    /**
+     * Songs of an album, playlist or artist. An artist page lists only five of its top
+     * songs and links to the rest, so that link is followed.
+     */
+    suspend fun fetchCollectionSongs(browseId: String, maxTracks: Int = 100): List<YouTubeTrack> {
+        if (!browseId.startsWith("UC")) return fetchPlaylistSongs(browseId, maxTracks)
+        val topSongsId = withContext(Dispatchers.IO) {
+            val config = getWebConfig()
+            val root = post(
+                url = "$MUSIC_API/browse?key=${config.apiKey}&prettyPrint=false",
+                body = buildJsonObject {
+                    put("context", context("WEB_REMIX", config.clientVersion, config.visitorData, authenticated = false))
+                    put("browseId", browseId)
+                },
+                clientName = "WEB_REMIX",
+                clientVersion = config.clientVersion,
+                visitorData = config.visitorData,
+                callTimeoutMs = 12_000L,
+            )
+            val shelves = mutableListOf<JsonObject>()
+            collectObjects(root, "musicShelfRenderer", shelves)
+            shelves.firstNotNullOfOrNull { shelf ->
+                shelf.obj("title")?.array("runs")?.firstOrNull()
+                    ?.obj("navigationEndpoint")?.obj("browseEndpoint")?.string("browseId")
+            }
+        }
+        return topSongsId?.let { fetchPlaylistSongs(it, maxTracks) }.orEmpty()
+            .ifEmpty { fetchPlaylistSongs(browseId, maxTracks) }
     }
 
     /**
@@ -659,6 +786,72 @@ class InnerTubeClient @Inject constructor(
         return songs.distinctBy { it.videoId }.filter { it.videoId.isNotBlank() }
     }
 
+    /** Only rows that play: an album or artist row also carries a video id somewhere inside. */
+    internal fun parseSongRows(root: JsonObject): List<YouTubeTrack> {
+        val rows = mutableListOf<JsonObject>()
+        collectObjects(root, "musicResponsiveListItemRenderer", rows)
+        return rows.filter { it.obj("navigationEndpoint")?.obj("browseEndpoint") == null }
+            .mapNotNull(::parseSong)
+            .distinctBy { it.videoId }
+            .filter { it.videoId.isNotBlank() }
+    }
+
+    internal fun sharesWord(query: String, title: String): Boolean {
+        val words = SearchMatcher.normalize(title).split(' ')
+        return SearchMatcher.normalize(query).split(' ').any { typed ->
+            typed.length > 2 && words.any { it.startsWith(typed) }
+        }
+    }
+
+    internal fun parseCollections(root: JsonObject): List<YouTubeCollection> {
+        val cards = mutableListOf<JsonObject>()
+        collectObjects(root, "musicCardShelfRenderer", cards)
+        val top = cards.mapNotNull { card ->
+            val title = card.obj("title") ?: return@mapNotNull null
+            parseCollection(card, title, card.obj("subtitle"), title.array("runs")?.firstOrNull()?.obj("navigationEndpoint"))
+        }
+        val rows = mutableListOf<JsonObject>()
+        collectObjects(root, "musicResponsiveListItemRenderer", rows)
+        return (top + rows.mapNotNull { row ->
+            val columns = row.array("flexColumns").orEmpty().mapNotNull {
+                it.obj("musicResponsiveListItemFlexColumnRenderer")?.obj("text")
+            }
+            val title = columns.firstOrNull() ?: return@mapNotNull null
+            parseCollection(row, title, columns.getOrNull(1), row.obj("navigationEndpoint"))
+        }).distinctBy { it.browseId }
+    }
+
+    /** Null for podcasts, profiles and anything else that has no songs to play. */
+    private fun parseCollection(
+        renderer: JsonObject,
+        title: JsonObject,
+        subtitle: JsonObject?,
+        navigation: JsonObject?,
+    ): YouTubeCollection? {
+        val browse = navigation?.obj("browseEndpoint") ?: return null
+        val kind = when (
+            browse.obj("browseEndpointContextSupportedConfigs")
+                ?.obj("browseEndpointContextMusicConfig")?.string("pageType")
+        ) {
+            "MUSIC_PAGE_TYPE_ALBUM" -> YouTubeCollection.Kind.ALBUM
+            "MUSIC_PAGE_TYPE_ARTIST" -> YouTubeCollection.Kind.ARTIST
+            "MUSIC_PAGE_TYPE_PLAYLIST" -> YouTubeCollection.Kind.PLAYLIST
+            else -> return null
+        }
+        val name = title.runsText() ?: return null
+        val artist = subtitle?.array("runs").orEmpty().firstOrNull { run ->
+            run.obj("navigationEndpoint")?.obj("browseEndpoint")?.string("browseId")?.startsWith("UC") == true
+        }?.string("text")
+        return YouTubeCollection(
+            browseId = browse.string("browseId") ?: return null,
+            title = name,
+            subtitle = subtitle?.runsText().orEmpty(),
+            artistName = if (kind == YouTubeCollection.Kind.ARTIST) name else artist,
+            artworkUrl = extractArtwork(renderer),
+            kind = kind,
+        )
+    }
+
     private fun parseSong(renderer: JsonObject): YouTubeTrack? {
         val videoId = directWatchVideoId(renderer)
             ?: findString(renderer, "videoId")
@@ -835,6 +1028,10 @@ class InnerTubeClient @Inject constructor(
         /** Bounded: exists only to cap a pathological continuation loop. */
         const val PLAYLIST_CONTINUATION_CAP = 4
         const val SONG_SEARCH_FILTER = "EgWKAQIIAWoKEAkQBRAKEAMQBA=="
+        const val ALBUM_SEARCH_FILTER = "EgWKAQIYAWoKEAkQChAFEAMQBA=="
+        const val ARTIST_SEARCH_FILTER = "EgWKAQIgAWoKEAkQChAFEAMQBA=="
+        const val COMMUNITY_PLAYLIST_SEARCH_FILTER = "EgeKAQQoAEABagoQAxAEEAoQCRAF"
+        const val FEATURED_PLAYLIST_SEARCH_FILTER = "EgeKAQQoADgBagwQDhAKEAMQBRAJEAQ="
         const val WEB_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
         const val FALLBACK_WEB_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
@@ -864,6 +1061,8 @@ private fun String.highResolutionArtwork(): String {
 private fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
 private fun JsonObject.array(key: String): JsonArray? = this[key] as? JsonArray
 private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+private fun JsonObject.runsText(): String? = array("runs")
+    ?.joinToString("") { it.string("text").orEmpty() }?.trim()?.takeIf { it.isNotEmpty() }
 private fun JsonElement.asObject(): JsonObject? = this as? JsonObject
 private fun JsonElement.obj(key: String): JsonObject? = (this as? JsonObject)?.obj(key)
 private fun JsonElement.array(key: String): JsonArray? = (this as? JsonObject)?.array(key)

@@ -84,6 +84,10 @@ android {
     }
 
     packaging {
+        jniLibs {
+            // On-device lyrics sync needs more memory than a 32-bit process can address.
+            excludes += "lib/armeabi-v7a/libonnxruntime*.so"
+        }
         resources {
             excludes += listOf(
                 "META-INF/INDEX.LIST",
@@ -115,6 +119,16 @@ android {
             ?: "b18441a1ff607e10a989891a5462e627"
         buildConfigField("int", "TELEGRAM_API_ID", telegramApiId)
         buildConfigField("String", "TELEGRAM_API_HASH", "\"$telegramApiHash\"")
+
+        // Pixel Jam / Firebase. Populated from local.properties until the
+        // google-services.json is wired in; empty values keep the Jam backend
+        // in its "not configured" state instead of crashing.
+        fun firebaseField(name: String): String =
+            (localProperties.getProperty(name) ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+        buildConfigField("String", "FIREBASE_APP_ID", "\"${firebaseField("FIREBASE_APP_ID")}\"")
+        buildConfigField("String", "FIREBASE_API_KEY", "\"${firebaseField("FIREBASE_API_KEY")}\"")
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${firebaseField("FIREBASE_PROJECT_ID")}\"")
+        buildConfigField("String", "FIREBASE_DATABASE_URL", "\"${firebaseField("FIREBASE_DATABASE_URL")}\"")
     }
 
     signingConfigs {
@@ -266,6 +280,10 @@ dependencies {
     implementation(libs.aboutlibraries.core)
     implementation(libs.aboutlibraries.compose.m3)
 
+    // AppFunctions (on-device tools for Android agents / Gemini)
+    implementation(libs.androidx.appfunctions)
+    ksp(libs.androidx.appfunctions.compiler)
+
     // DI & Navigation
     implementation(libs.hilt.android)
     ksp(libs.hilt.android.compiler)
@@ -305,6 +323,7 @@ dependencies {
     implementation(libs.retrofit)
     implementation(libs.converter.gson)
     implementation(libs.okhttp)
+    implementation(libs.onnxruntime.android)
     implementation(libs.newpipe.extractor)
     implementation(libs.logging.interceptor)
     implementation(libs.gson)
@@ -312,6 +331,10 @@ dependencies {
     implementation(libs.kotlinx.collections.immutable)
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.cio)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.database)
+    implementation(libs.zxing.core)
 
     // Identity & Background
     implementation(libs.androidx.work.runtime.ktx)

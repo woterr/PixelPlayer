@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import com.theveloper.pixelplay.data.ai.provider.AiProvider
+import com.theveloper.pixelplay.data.ai.provider.ApiKeySanitizer
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -55,7 +56,9 @@ class AiPreferencesRepository @Inject constructor(
 
     // Generic accessors for AiHandler
     fun getApiKey(provider: AiProvider): Flow<String> =
-        dataStore.data.map { preferences -> preferences[Keys.getApiKey(provider)]?.trim() ?: "" }
+        dataStore.data.map { preferences ->
+            ApiKeySanitizer.sanitize(preferences[Keys.getApiKey(provider)])
+        }
 
     fun getModel(provider: AiProvider): Flow<String> =
         dataStore.data.map { preferences -> preferences[Keys.getModel(provider)] ?: "" }
@@ -69,7 +72,9 @@ class AiPreferencesRepository @Inject constructor(
         dataStore.data.map { preferences -> preferences[Keys.getBaseUrl(provider)] ?: "" }
 
     suspend fun setApiKey(provider: AiProvider, apiKey: String) {
-        dataStore.edit { preferences -> preferences[Keys.getApiKey(provider)] = apiKey.trim() }
+        dataStore.edit { preferences ->
+            preferences[Keys.getApiKey(provider)] = ApiKeySanitizer.sanitize(apiKey)
+        }
     }
 
     suspend fun setModel(provider: AiProvider, model: String) {

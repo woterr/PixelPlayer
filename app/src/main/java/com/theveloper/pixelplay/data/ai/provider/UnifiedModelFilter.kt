@@ -2,9 +2,11 @@ package com.theveloper.pixelplay.data.ai.provider
 
 object UnifiedModelFilter {
     private val UNSUITABLE_PATTERNS = listOf(
-        "embedding", "embed", "aqa", "imagen", "image-generation",
-        "tts", "text-to-speech", "speech", "audio", "whisper",
-        "veo", "vision-only", "learnlm-embedding", "moderation",
+        "embedding", "embed", "aqa", "imagen", "image-generation", "image",
+        "nano-banana", "computer-use",
+        "tts", "text-to-speech", "speech", "audio", "whisper", "transcribe",
+        "live", "veo", "omni", "lyria", "robotics", "deep-research",
+        "vision-only", "learnlm-embedding", "moderation",
         "dall-e", "stable-diffusion", "sdxl", "kandinsky",
         "upscale", "background", "remove-background",
         "segment", "detect", "classify", "object-detection"

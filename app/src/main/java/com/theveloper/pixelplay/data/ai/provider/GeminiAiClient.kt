@@ -19,13 +19,22 @@ import java.util.concurrent.TimeUnit
  * SDK. This keeps generation in lockstep with whatever models the API actually serves,
  * so any model the user selects works as long as their key supports it.
  */
-class GeminiAiClient(private val apiKey: String) : AiClient {
+class GeminiAiClient(
+    apiKey: String,
+    private val requestHeaders: GeminiRequestHeaders? = null,
+) : AiClient {
+
+    private val apiKey = ApiKeySanitizer.sanitize(apiKey)
 
     companion object {
         private const val DEFAULT_GEMINI_MODEL = "gemini-3.1-flash-lite"
         private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 
-
+        /**
+         * Gemini 4 and 3.6+ ignore sampling parameters and will reject them in
+         * a future API version, so they are omitted for those models.
+         */
+        private val MODERN_MODEL = Regex("""^gemini-(?:4(?:[.-]|$)|3\.(?:6|7|8)(?:[.-]|$))""")
     }
 
     private val httpClient = OkHttpClient.Builder()
@@ -37,19 +46,24 @@ class GeminiAiClient(private val apiKey: String) : AiClient {
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
+        explicitNulls = false
     }
 
     @Serializable
-    private data class Part(val text: String)
+    private data class Part(
+        val text: String? = null,
+        /** Gemini 3.x can return internal reasoning parts alongside the answer. */
+        val thought: Boolean? = null,
+    )
 
     @Serializable
     private data class Content(val role: String? = null, val parts: List<Part>)
 
     @Serializable
     private data class GenerationConfig(
-        val temperature: Double,
-        val topK: Int = 64,
-        val topP: Double = 0.95,
+        val temperature: Double? = null,
+        val topK: Int? = null,
+        val topP: Double? = null,
         @SerialName("maxOutputTokens") val maxOutputTokens: Int = 8192,
         @SerialName("presencePenalty") val presencePenalty: Double? = null,
         @SerialName("frequencyPenalty") val frequencyPenalty: Double? = null
@@ -92,6 +106,7 @@ class GeminiAiClient(private val apiKey: String) : AiClient {
     ): String {
         return withContext(Dispatchers.IO) {
             val resolvedModel = model.ifBlank { DEFAULT_GEMINI_MODEL }
+            val includeSampling = !MODERN_MODEL.containsMatchIn(resolvedModel)
 
             val requestBody = GenerateRequest(
                 contents = listOf(Content(role = "user", parts = listOf(Part(prompt)))),
@@ -99,9 +114,9 @@ class GeminiAiClient(private val apiKey: String) : AiClient {
                     .takeIf { it.isNotBlank() }
                     ?.let { Content(parts = listOf(Part(it))) },
                 generationConfig = GenerationConfig(
-                    temperature = temperature.toDouble(),
-                    topK = topK,
-                    topP = topP.toDouble(),
+                    temperature = temperature.toDouble().takeIf { includeSampling },
+                    topK = topK.takeIf { includeSampling },
+                    topP = topP.toDouble().takeIf { includeSampling },
                     maxOutputTokens = maxTokens,
                     presencePenalty = presencePenalty.toDouble().takeIf { it != 0.0 },
                     frequencyPenalty = frequencyPenalty.toDouble().takeIf { it != 0.0 }
@@ -111,10 +126,7 @@ class GeminiAiClient(private val apiKey: String) : AiClient {
             val jsonBody = json.encodeToString(GenerateRequest.serializer(), requestBody)
             val body = jsonBody.toRequestBody("application/json".toMediaType())
 
-            val request = Request.Builder()
-                .url("$BASE_URL/models/$resolvedModel:generateContent")
-                .addHeader("x-goog-api-key", apiKey)
-                .addHeader("Content-Type", "application/json")
+            val request = requestBuilder("$BASE_URL/models/$resolvedModel:generateContent")
                 .post(body)
                 .build()
 
@@ -144,17 +156,24 @@ class GeminiAiClient(private val apiKey: String) : AiClient {
                         )
                     }
 
-                    val text = parsed.candidates
-                        .firstOrNull()
+                    val candidate = parsed.candidates.firstOrNull()
+                    val text = candidate
                         ?.content
                         ?.parts
-                        ?.joinToString("") { it.text }
+                        ?.asSequence()
+                        ?.filter { it.thought != true }
+                        ?.mapNotNull { it.text }
+                        ?.joinToString("")
                         ?.takeIf { it.isNotBlank() }
 
                     text ?: throw AiProviderSupport.createException(
                         providerName = "Gemini",
                         statusCode = response.code,
-                        transportMessage = "Gemini returned an empty response. The model may have filtered the content.",
+                        transportMessage = buildString {
+                            append("Gemini returned no visible text")
+                            candidate?.finishReason?.let { append(" (finish reason: $it)") }
+                            append(". The model may have spent the token budget on internal reasoning, filtered the content, or returned a tool call.")
+                        },
                         responseBody = responseBody,
                         requestedModel = resolvedModel
                     )
@@ -179,10 +198,7 @@ class GeminiAiClient(private val apiKey: String) : AiClient {
                 val jsonBody = json.encodeToString(GenerateRequest.serializer(), requestBody)
                 val body = jsonBody.toRequestBody("application/json".toMediaType())
 
-                val request = Request.Builder()
-                    .url("$BASE_URL/models/$resolvedModel:countTokens")
-                    .addHeader("x-goog-api-key", apiKey)
-                    .addHeader("Content-Type", "application/json")
+                val request = requestBuilder("$BASE_URL/models/$resolvedModel:countTokens")
                     .post(body)
                     .build()
 
@@ -206,9 +222,8 @@ class GeminiAiClient(private val apiKey: String) : AiClient {
     override suspend fun getAvailableModels(apiKey: String): List<String> {
         return withContext(Dispatchers.IO) {
             try {
-                val request = Request.Builder()
-                    .url("$BASE_URL/models")
-                    .addHeader("x-goog-api-key", apiKey)
+                val request = requestBuilder("$BASE_URL/models?pageSize=1000")
+                    .header("x-goog-api-key", ApiKeySanitizer.sanitize(apiKey).ifBlank { this@GeminiAiClient.apiKey })
                     .get()
                     .build()
 
@@ -228,9 +243,8 @@ class GeminiAiClient(private val apiKey: String) : AiClient {
     override suspend fun validateApiKey(apiKey: String): Boolean {
         return withContext(Dispatchers.IO) {
             try {
-                val request = Request.Builder()
-                    .url("$BASE_URL/models")
-                    .addHeader("x-goog-api-key", apiKey)
+                val request = requestBuilder("$BASE_URL/models?pageSize=1")
+                    .header("x-goog-api-key", ApiKeySanitizer.sanitize(apiKey).ifBlank { this@GeminiAiClient.apiKey })
                     .get()
                     .build()
                 httpClient.newCall(request).execute().use { it.isSuccessful }
@@ -241,6 +255,16 @@ class GeminiAiClient(private val apiKey: String) : AiClient {
     }
 
     override fun getDefaultModel(): String = DEFAULT_GEMINI_MODEL
+
+    private fun requestBuilder(url: String): Request.Builder {
+        // Add the key first; callers that validate another key override it.
+        val builder = Request.Builder()
+            .url(url)
+            .header("x-goog-api-key", apiKey)
+            .header("Content-Type", "application/json")
+        requestHeaders?.apply(builder)
+        return builder
+    }
 
     private fun parseModelsFromResponse(jsonResponse: String): List<String> {
         try {
@@ -275,9 +299,11 @@ class GeminiAiClient(private val apiKey: String) : AiClient {
     private fun getDefaultModels(): List<String> {
         return listOf(
             "gemini-3.1-flash-lite",
-            "gemini-3.5-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-3.8-flash",
             "gemini-3.1-pro-preview",
-            "gemini-flash-latest"
+            "gemini-4-argon",
+            "gemini-flash-latest",
         )
     }
 }

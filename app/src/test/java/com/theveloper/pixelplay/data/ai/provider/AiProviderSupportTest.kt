@@ -76,4 +76,51 @@ class AiProviderSupportTest {
         assertThat(invalidKey.isApiKeyIssue()).isTrue()
         assertThat(permissionDenied.isApiKeyIssue()).isFalse()
     }
+
+    @Test
+    fun `gemini error reason is parsed and rejected keys are not cooled down`() {
+        val invalidKey = AiProviderSupport.createException(
+            providerName = "Gemini",
+            statusCode = 400,
+            transportMessage = "Bad Request",
+            responseBody = """
+                {"error":{"code":400,"message":"API key not valid. Please pass a valid API key.",
+                "status":"INVALID_ARGUMENT","details":[
+                {"@type":"type.googleapis.com/google.rpc.ErrorInfo",
+                "reason":"API_KEY_INVALID","domain":"googleapis.com"}]}}
+            """.trimIndent(),
+            requestedModel = "gemini-3.8-flash"
+        )
+
+        assertThat(invalidKey.providerCode).isEqualTo("API_KEY_INVALID")
+        assertThat(invalidKey.isApiKeyIssue()).isTrue()
+        assertThat(invalidKey.shouldCooldown()).isFalse()
+    }
+
+    @Test
+    fun `android client rejection is reported as a key issue`() {
+        val blocked = AiProviderSupport.createException(
+            providerName = "Gemini",
+            statusCode = 403,
+            transportMessage = "Forbidden",
+            responseBody = """{"error":{"message":"Requests from this Android client application are blocked."}}""",
+            requestedModel = "gemini-3.8-flash"
+        )
+
+        assertThat(blocked.isApiKeyIssue()).isTrue()
+        assertThat(blocked.shouldCooldown()).isFalse()
+    }
+
+    @Test
+    fun `rate limits still cool down`() {
+        val limited = AiProviderSupport.createException(
+            providerName = "Gemini",
+            statusCode = 429,
+            transportMessage = "Too Many Requests",
+            responseBody = """{"error":{"message":"Resource has been exhausted (e.g. check quota)."}}""",
+            requestedModel = "gemini-3.8-flash"
+        )
+
+        assertThat(limited.shouldCooldown()).isTrue()
+    }
 }

@@ -185,6 +185,12 @@ class MainActivity : ComponentActivity() {
     lateinit var themePreferencesRepository: ThemePreferencesRepository
     @Inject
     lateinit var syncManager: SyncManager
+
+    @Inject
+    lateinit var jamTrackResolver: com.theveloper.pixelplay.data.jam.JamTrackResolver
+    @Inject
+    lateinit var jamSessionManager: com.theveloper.pixelplay.data.jam.JamSessionManager
+    private var jamSyncStarted = false
     // For handling shortcut navigation - using StateFlow so composables can observe changes
     private val _pendingPlaylistNavigation = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     private val _pendingShuffleAll = kotlinx.coroutines.flow.MutableStateFlow(false)
@@ -220,6 +226,14 @@ class MainActivity : ComponentActivity() {
         // MD3 Optimization: Release Splash Screen immediately to render UI skeleton.
         // Data loading is handled via optimistic UI and smooth transitions.
         splashScreen.setKeepOnScreenCondition { false }
+
+        if (!jamSyncStarted) {
+            jamSyncStarted = true
+            com.theveloper.pixelplay.presentation.jam.JamPlaybackCoordinator(
+                jamSessionManager,
+                jamTrackResolver,
+            ).start(lifecycleScope, playerViewModel)
+        }
 
         // LEER SEÑAL DE BENCHMARK
         val isBenchmarkMode = intent.getBooleanExtra("is_benchmark", false)
@@ -380,6 +394,36 @@ class MainActivity : ComponentActivity() {
 
             intent.getBooleanExtra("ACTION_SHOW_PLAYER", false) -> {
                 playerViewModel.showPlayer()
+            }
+
+            intent.action == android.content.Intent.ACTION_VIEW &&
+                intent.data?.scheme == com.theveloper.pixelplay.data.jam.JamDeepLinks.SCHEME -> {
+                when (val link = com.theveloper.pixelplay.data.jam.JamDeepLinks.parse(intent.data)) {
+                    is com.theveloper.pixelplay.data.jam.JamDeepLink.Join -> {
+                        playerViewModel.openJamInvite(link.code)
+                        playerViewModel.showPlayer()
+                    }
+
+                    is com.theveloper.pixelplay.data.jam.JamDeepLink.Track -> {
+                        lifecycleScope.launch {
+                            val song = jamTrackResolver.resolve(
+                                com.theveloper.pixelplay.data.jam.JamTrackRef(
+                                    provider = "youtube",
+                                    youtubeId = link.youtubeId,
+                                    title = "",
+                                    artist = "",
+                                )
+                            )
+                            song?.let {
+                                playerViewModel.showAndPlaySong(it)
+                                playerViewModel.showPlayer()
+                            }
+                        }
+                    }
+
+                    null -> Unit
+                }
+                clearExternalIntentPayload(intent)
             }
 
             intent.action == android.content.Intent.ACTION_VIEW && intent.data != null -> {
@@ -634,6 +678,7 @@ class MainActivity : ComponentActivity() {
                 Screen.About.route,
                 Screen.OpenSourceLicenses.route,
                 Screen.Stats.route,
+                Screen.Spin.route,
                 Screen.EditTransition.route,
                 Screen.Experimental.route,
                 Screen.ArtistSettings.route,

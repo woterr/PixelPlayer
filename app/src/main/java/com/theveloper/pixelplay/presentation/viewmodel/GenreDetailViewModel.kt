@@ -3,18 +3,24 @@ package com.theveloper.pixelplay.presentation.viewmodel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.theveloper.pixelplay.data.generator.PlaylistSource
+import com.theveloper.pixelplay.data.generator.YouTubePoolSourceEngine
 import com.theveloper.pixelplay.data.model.Genre
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.repository.MusicRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import javax.inject.Inject
+
+private const val YOUTUBE_GENRE_LIMIT = 40
 
 // --- Model Types for Sectioned Display ---
 
@@ -94,12 +100,16 @@ data class GenreDetailUiState(
     val sortOption: SortOption = SortOption.ARTIST,
     val isLoadingGenreName: Boolean = false,
     val isLoadingSongs: Boolean = false,
+    /** YouTube Music additions for the genre, loaded after the local songs. */
+    val youTubeSongs: List<Song> = emptyList(),
+    val isLoadingYouTubeSongs: Boolean = false,
     val error: String? = null
 )
 
 @HiltViewModel
 class GenreDetailViewModel @Inject constructor(
     private val musicRepository: MusicRepository,
+    private val youTubePoolEngine: YouTubePoolSourceEngine,
     private val savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -107,6 +117,7 @@ class GenreDetailViewModel @Inject constructor(
     val uiState: StateFlow<GenreDetailUiState> = _uiState.asStateFlow()
 
     private var artistMap: Map<String, String?> = emptyMap()
+    private var youTubeJob: Job? = null
 
     init {
         savedStateHandle.get<String>("genreId")?.let { genreId ->
@@ -172,6 +183,11 @@ class GenreDetailViewModel @Inject constructor(
                     isLoadingGenreName = false,
                     isLoadingSongs = false
                 )
+
+                // Local library shows immediately; YouTube Music additions
+                // stream in afterwards so the screen is never blocked by the
+                // network.
+                loadYouTubeGenreSongs(result.genre.name, result.songs)
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     error = "Failed to load genre details: ${e.message}",
@@ -181,6 +197,59 @@ class GenreDetailViewModel @Inject constructor(
             }
         }
     }
+
+    /**
+     * Loads YouTube Music tracks for the current genre, excluding anything
+     * already present in the local library so the section only adds material
+     * the device cannot already play offline.
+     */
+    private fun loadYouTubeGenreSongs(
+        genreName: String,
+        localSongs: List<Song>,
+        excludeVideoIds: Set<String> = emptySet(),
+    ) {
+        if (genreName.isBlank()) return
+        youTubeJob?.cancel()
+        youTubeJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingYouTubeSongs = true) }
+
+            val localKeys = localSongs.map { it.genreMatchKey() }.toSet()
+            val pool = youTubePoolEngine.fetchPool(
+                source = PlaylistSource.TAG_GENRE,
+                seed = YouTubePoolSourceEngine.SourceSeed(tagInput = genreName),
+                limit = YOUTUBE_GENRE_LIMIT,
+                knownLocalKeys = localKeys,
+            )
+            val fetchedSongs = youTubePoolEngine.toSongs(pool)
+                .filterNot { it.genreMatchKey() in localKeys }
+                .distinctBy { it.id }
+            val freshSongs = fetchedSongs.filterNot { it.youTubeId in excludeVideoIds }
+            // A refresh that finds nothing new should keep the current shelf
+            // rather than clear it.
+            val songs = freshSongs.ifEmpty { fetchedSongs }
+
+            _uiState.update {
+                it.copy(
+                    youTubeSongs = songs,
+                    isLoadingYouTubeSongs = false,
+                )
+            }
+        }
+    }
+
+    /** Refresh action for the YouTube Music part of the genre screen. */
+    fun refreshYouTubeSongs() {
+        val currentState = _uiState.value
+        val genreName = currentState.genre?.name ?: return
+        loadYouTubeGenreSongs(
+            genreName = genreName,
+            localSongs = currentState.songs,
+            excludeVideoIds = currentState.youTubeSongs.mapNotNull { it.youTubeId }.toSet(),
+        )
+    }
+
+    private fun Song.genreMatchKey(): String =
+        displayArtist.lowercase().trim() + "|" + title.lowercase().trim()
 
     /**
      * Updates the sort option and re-groups the songs.

@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Player Styles (Koda port):** Editorial, Gesture, Canvas, Bento, Sticker, Morph, Dial and Hero next to the Classic player. Pick one in Settings → Now Playing, or by holding the cover in any of the new styles.
+- **Spin (Koda port):** A spinning cover drum, opened from the dice button on Home, that picks what plays next.
+- **Copy Link:** A player button that copies the song's YouTube Music link. Local files are matched by title, artist and length.
+- **Search:** YouTube Music albums, artists and playlists with their songs, live suggestions, recent searches that can be deleted, and a notice with a retry when YouTube Music cannot be reached.
+- **Pixel Jam (foundation):** Firebase-backed listening rooms with 6-character codes, collaborative/host-only modes, queue and participant state, server-clock playback sync, shared synced lyrics, and a Start Jam action in the queue toolbar.
+- **Jam sharing:** `pixelplay://jam` and `pixelplay://track` deep links, pixel-style QR codes, and a song share sheet that shares the YouTube link plus a PixelPlayer QR.
+- **Letter-by-letter lyrics:** An on-device speech model listens to the song and times every letter of its lyrics, also for lyrics without any timing. Works for local, YouTube and cloud songs; replaces the approximate "Auto word timing". The model (328 MB) is downloaded on first use.
+- **Written lyrics:** Songs without lyrics can have them written from the audio on the device (another 250 MB). Expect some wrong words.
+- **Tap to sync:** Set the time of each line by tapping along.
+- **Voice:** start/join/leave Jam, list listeners, and lyric-timing intents.
+- **Feature flags & design tokens:** local `FeatureFlagsRepository`, Experimental Settings toggles, and an `AppGradients` token layer.
 - **Streaming Quality System (LastWave port):** Quality tiers (auto, 360p video, 128 kbps, 192 kbps, 256 kbps, lossless) with a lossless addon backend, per-song manual overrides tracked by a `tt` URI qualifier, quality badges, and a YouTube-quality settings sheet.
 - **YouTube Downloads (LastWave port):** Download any YouTube song at the configured tier — tier waterfall through the lossless addon with Atmos veto and duration guards, DASH segment fetching, WebM→Ogg remuxing ("PixelPlayer" vendor), FLAC unwrapping, TagLib embedding, and MediaStore insertion with progress/cancel/reconnect notifications.
 - **AI Playlist Generator Rework (LastWave port):** The AI playlist creation dialog now offers LastWave's music-source menu — top tracks, recent listens, song radio, similar artists, genre/tag, My Mix, recommendations, never heard, and your YouTube library — all fed by YouTube Music and funneled through the existing Gemini pipeline. Saved AI playlists built from YouTube keep resolving across restarts.
@@ -19,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **InnerTube Client:** Extended with charts, history, song radio, playlist paging, home-mix summaries and anonymous fallback pools.
 
 ### Fixed
+- **Search:** Several words now match in any order across title, artist and album; accents, apostrophes and punctuation no longer matter; Hindi and other scripts match whole words; the best match is listed first. Pressing search keeps what was typed instead of replacing it with an earlier search, and the search no longer stays in its loading state.
 - **Lyrics Search:** LRCLIB exact lookups no longer send a blank album or an out-of-range duration, which made lyrics searches for newly downloaded tracks fail with HTTP 400. Tracks whose duration is still unresolved are now matched by title and artist instead of being discarded.
 - **Progressive Karaoke Lyrics:** Line-synced lyrics now sweep with the vocals again — LastWave's karaoke contract (a row's end implied by the next row's start, ease-out fill, wrapped rows filled in reading order) is applied to rows without word timing instead of a static highlight. Word-synced rows keep their per-syllable fill, and the new sweep shares the same renderer and refresh-rate glide.
 

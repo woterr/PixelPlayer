@@ -1,10 +1,18 @@
 package com.theveloper.pixelplay.data.ai
 
+import com.theveloper.pixelplay.data.ai.provider.AiProviderException
+import com.theveloper.pixelplay.data.ai.provider.AiProviderSupport
+import com.theveloper.pixelplay.data.ai.provider.ApiKeySanitizer
+import com.theveloper.pixelplay.data.ai.provider.GeminiRequestHeaders
 import com.theveloper.pixelplay.data.repository.MusicRepository
 import com.theveloper.pixelplay.data.worker.AiWorkerManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import timber.log.Timber
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -18,25 +26,27 @@ class GeminiModelService @Inject constructor(
     private val handler: AiHandler,
     private val digestGenerator: UserProfileDigestGenerator,
     private val musicRepository: MusicRepository,
-    private val workerManager: AiWorkerManager
+    private val workerManager: AiWorkerManager,
+    private val requestHeaders: GeminiRequestHeaders,
 ) {
 
     companion object {
-        // Markers for models that cannot perform text chat generation. These are the
-        // only things we filter out — every other model the API returns is selectable.
-        private val NON_CHAT_MARKERS = listOf(
-            "embedding", "aqa", "imagen", "image-generation",
-            "tts", "audio", "veo", "vision-only", "learnlm-embedding"
-        )
+        private const val MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000"
     }
+
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .build()
 
     suspend fun fetchAvailableModels(apiKey: String): Result<List<GeminiModel>> {
         return withContext(Dispatchers.IO) {
             try {
-                if (apiKey.isBlank()) {
+                val cleanKey = ApiKeySanitizer.sanitize(apiKey)
+                if (cleanKey.isBlank()) {
                     return@withContext Result.failure(Exception("API Key is required"))
                 }
-                val response = makeModelsListRequest(apiKey)
+                val response = makeModelsListRequest(cleanKey)
                 Result.success(response)
             } catch (e: Exception) {
                 Timber.e(e, "Error fetching Gemini models")
@@ -47,28 +57,46 @@ class GeminiModelService @Inject constructor(
 
     private suspend fun makeModelsListRequest(apiKey: String): List<GeminiModel> {
         return withContext(Dispatchers.IO) {
+            val requestBuilder = Request.Builder()
+                .url(MODELS_URL)
+                .header("x-goog-api-key", apiKey)
+            requestHeaders.apply(requestBuilder)
+            val request = requestBuilder.get().build()
+
             try {
-                val url = "https://generativelanguage.googleapis.com/v1beta/models?key=$apiKey"
-                val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                httpClient.newCall(request).execute().use { response ->
+                    val body = response.body.string()
+                    if (!response.isSuccessful) {
+                        // Never hide an auth rejection behind the default model
+                        // list: models.list is what makes Settings look healthy
+                        // while generation fails later.
+                        throw AiProviderSupport.createException(
+                            providerName = "Gemini",
+                            statusCode = response.code,
+                            transportMessage = response.message,
+                            responseBody = body,
+                            requestedModel = null,
+                        )
+                    }
 
-                connection.requestMethod = "GET"
-                connection.connectTimeout = 10000
-                connection.readTimeout = 10000
-
-                val responseCode = connection.responseCode
-                val apiModels = if (responseCode == 200) {
-                    val response = connection.inputStream.bufferedReader().use { it.readText() }
-                    parseModelsResponse(response)
-                } else emptyList()
-
-                val defaults = getDefaultModels()
-                (apiModels + defaults).distinctBy { it.name }.sortedWith(
-                    compareBy<GeminiModel> { model ->
-                        val preferred = defaults.map { it.name }
-                        preferred.indexOf(model.name).takeIf { it >= 0 } ?: Int.MAX_VALUE
-                    }.thenBy { it.displayName.lowercase() }
-                )
+                    val apiModels = parseModelsResponse(body)
+                    val defaults = getDefaultModels()
+                    (apiModels + defaults).distinctBy { it.name }.sortedWith(
+                        compareBy<GeminiModel> { model ->
+                            val preferred = defaults.map { it.name }
+                            preferred.indexOf(model.name).takeIf { it >= 0 } ?: Int.MAX_VALUE
+                        }.thenBy { it.displayName.lowercase() }
+                    )
+                }
+            } catch (e: AiProviderException) {
+                throw e
+            } catch (e: IOException) {
+                // Offline is not a key failure; keep the list usable and let
+                // generation report the network error when it runs.
+                Timber.w(e, "Could not reach Gemini models endpoint")
+                getDefaultModels()
             } catch (e: Exception) {
+                Timber.w(e, "Unexpected Gemini models error")
                 getDefaultModels()
             }
         }
@@ -131,10 +159,8 @@ class GeminiModelService @Inject constructor(
         }
     }
 
-    private fun isNonChatModel(modelName: String): Boolean {
-        val lower = modelName.lowercase()
-        return NON_CHAT_MARKERS.any { lower.contains(it) }
-    }
+    private fun isNonChatModel(modelName: String): Boolean =
+        !com.theveloper.pixelplay.data.ai.provider.UnifiedModelFilter.isModelUsableForChat(modelName)
 
     private fun formatDisplayName(modelName: String): String {
         return modelName
@@ -147,12 +173,14 @@ class GeminiModelService @Inject constructor(
     private fun getDefaultModels(): List<GeminiModel> {
         return listOf(
             GeminiModel("gemini-3.1-flash-lite", "Gemini 3.1 Flash Lite (Recommended Default)"),
-            GeminiModel("gemini-3.5-flash", "Gemini 3.5 Flash"),
+            GeminiModel("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite"),
+            GeminiModel("gemini-3.8-flash", "Gemini 3.8 Flash"),
             GeminiModel("gemini-3.1-pro-preview", "Gemini 3.1 Pro (Preview)"),
+            GeminiModel("gemini-4-argon", "Gemini 4 Argon"),
             GeminiModel("gemini-flash-lite-latest", "Gemini Flash Lite Latest"),
             GeminiModel("gemini-flash-latest", "Gemini Flash Latest"),
             GeminiModel("gemma-4-31b-it", "Gemma 4 31B IT"),
-            GeminiModel("gemma-4-26b-a4b-it", "Gemma 4 26B MoE")
+            GeminiModel("gemma-4-26b-a4b-it", "Gemma 4 26B MoE"),
         )
     }
 }

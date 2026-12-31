@@ -52,13 +52,20 @@ internal class AiProviderException(
             text.contains("invalid key") ||
             text.contains("incorrect api key") ||
             text.contains("authentication failed") ||
-            text.contains("unauthorized")
+            text.contains("unauthorized") ||
+            text.contains("reported as leaked") ||
+            text.contains("android client application")
     }
 
+    /**
+     * A rejected key or an exhausted account will not recover by itself in the
+     * next five minutes. Keeping it out of the cooldown means the user can fix
+     * the key in Settings and retry immediately. Rate limits and outages still
+     * cool down so the app does not hammer the provider.
+     */
     fun shouldCooldown(): Boolean {
         val text = buildSearchText()
-        return isBillingIssue() ||
-            isApiKeyIssue() ||
+        return statusCode == 429 ||
             (statusCode != null && statusCode >= 500) ||
             text.contains("timeout") ||
             text.contains("timed out") ||
@@ -200,10 +207,21 @@ internal object AiProviderSupport {
         return runCatching {
             val root = json.parseToJsonElement(responseBody).jsonObject
             val errorObject = root["error"]?.jsonObject ?: root
+            // Google puts the useful machine-readable value in
+            // error.details[].reason (for example API_KEY_INVALID).
+            val reason = errorObject["details"]
+                ?.let { it as? kotlinx.serialization.json.JsonArray }
+                ?.mapNotNull { detail ->
+                    (detail as? kotlinx.serialization.json.JsonObject)
+                        ?.get("reason")
+                        ?.jsonPrimitive
+                        ?.contentOrNull
+                }
+                ?.firstOrNull()
 
             ParsedProviderError(
                 message = errorObject["message"]?.jsonPrimitive?.contentOrNull,
-                code = errorObject["code"]?.jsonPrimitive?.contentOrNull,
+                code = reason ?: errorObject["code"]?.jsonPrimitive?.contentOrNull,
                 type = errorObject["type"]?.jsonPrimitive?.contentOrNull
             )
         }.getOrDefault(ParsedProviderError(message = responseBody))

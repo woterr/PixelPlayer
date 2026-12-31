@@ -146,15 +146,21 @@ class AiStateHolder @Inject constructor(
 
         val scope = this.scope ?: return
 
-        scope.launch {
-            val librarySongs = allSongsProvider?.invoke() ?: emptyList()
-            val favoriteIds = favoriteSongIdsProvider?.invoke() ?: emptySet()
-            _isGeneratingAiPlaylist.value = true
-            _aiError.value = null
-            _aiSuccess.value = false
+        // Mark generation as running before the coroutine starts: the library
+        // snapshot below can suspend, and the create-playlist dialog closes
+        // itself as soon as it sees "not generating + no error". Setting the
+        // flag synchronously keeps the dialog (and its progress animation)
+        // visible for the whole generation.
+        _isGeneratingAiPlaylist.value = true
+        _aiError.value = null
+        _aiSuccess.value = false
 
+        scope.launch {
             // Step 1: Pre-generation analysis
             try {
+                val librarySongs = allSongsProvider?.invoke() ?: emptyList()
+                val favoriteIds = favoriteSongIdsProvider?.invoke() ?: emptySet()
+
                 _aiStatus.value = "Analyzing your library stats..."
                 val existingPlaylistNames = playlistPreferencesRepository.userPlaylistsFlow.first()
                     .map { it.name.trim() }
@@ -375,22 +381,23 @@ $lyricsText
         val providerFailure = error.findProviderFailure()
         val detail = extractAiErrorDetail(error)
 
+        // When we know which provider the user selected, its error is the only
+        // one that explains the failure. The aggregate text can also contain a
+        // stale key from an unrelated fallback provider; matching that text was
+        // what produced a false "API key invalid" message for working keys.
+        if (providerFailure != null) {
+            return resolveProviderFailure(providerFailure, detail)
+        }
+
         return when {
-            providerFailure?.isApiKeyIssue() == true ||
-                detail.contains("api key not valid", ignoreCase = true) ||
+            detail.contains("api key not valid", ignoreCase = true) ||
                 detail.contains("invalid api key", ignoreCase = true) ||
                 detail.contains("incorrect api key", ignoreCase = true) ||
                 detail.contains("invalid key", ignoreCase = true) ->
                 context.getString(R.string.ai_state_error_api_key)
 
-            providerFailure?.isBillingIssue() == true ->
-                context.getString(R.string.ai_state_error_quota)
-
-            providerFailure?.isModelUnavailable() == true ->
-                context.getString(R.string.ai_state_error_model_unavailable)
-
             // Timeout errors
-            detail.contains("timed out", ignoreCase = true) || 
+            detail.contains("timed out", ignoreCase = true) ||
             detail.contains("timeout", ignoreCase = true) ->
                 "Request timed out. The AI provider is slow or overloaded. Try again in a moment."
 
@@ -408,16 +415,16 @@ $lyricsText
             detail.contains("airplane", ignoreCase = true) ->
                 "Airplane mode is on. Turn it off to use AI features."
 
+            detail.contains("unauthorized", ignoreCase = true) ||
+            detail.contains("401", ignoreCase = true) ->
+                context.getString(R.string.ai_state_error_api_key)
+
             // Permission/Auth errors
             detail.contains("permission", ignoreCase = true) ||
             detail.contains("denied", ignoreCase = true) ||
             detail.contains("forbidden", ignoreCase = true) ||
             detail.contains("403", ignoreCase = true) ->
                 "Permission denied by the AI provider. Check that this API key has access to the selected model and that the provider API is enabled."
-
-            detail.contains("unauthorized", ignoreCase = true) ||
-            detail.contains("401", ignoreCase = true) ->
-                context.getString(R.string.ai_state_error_api_key)
 
             // Rate limiting
             detail.contains("rate limit", ignoreCase = true) ||
@@ -447,8 +454,72 @@ $lyricsText
                 "AI providers are cooling down after recent errors. Wait a few minutes and try again."
 
             // Empty response
-            detail.contains("empty response", ignoreCase = true) ->
-                "The AI returned an empty response. This typically means the model filtered the content. Try a different prompt."
+            detail.contains("empty response", ignoreCase = true) ||
+            detail.contains("no visible text", ignoreCase = true) ->
+                "The AI returned no usable text. This can happen when a thinking model spends the whole token budget on reasoning. Try again or pick a Flash-Lite model in AI Settings."
+
+            else ->
+                context.getString(R.string.ai_state_error_generic, detail)
+        }
+    }
+
+    private fun resolveProviderFailure(
+        failure: AiProviderException,
+        detail: String,
+    ): String {
+        val isGemini = failure.providerName.contains("Gemini", ignoreCase = true)
+        val message = failure.message.orEmpty()
+
+        return when {
+            failure.isApiKeyIssue() -> when {
+                isGemini -> context.getString(R.string.ai_state_error_gemini_api_key)
+                else -> context.getString(R.string.ai_state_error_api_key)
+            }
+
+            failure.isBillingIssue() ->
+                context.getString(R.string.ai_state_error_quota)
+
+            failure.isModelUnavailable() ->
+                context.getString(R.string.ai_state_error_model_unavailable)
+
+            // A project-level 403 is not a bad key. The free tier can be
+            // unavailable or billing can be inactive while models.list still
+            // works, which is why this previously looked like an auth failure.
+            failure.statusCode == 403 && isGemini ->
+                context.getString(R.string.ai_state_error_gemini_project)
+
+            failure.statusCode == 403 ||
+                message.contains("permission", ignoreCase = true) ||
+                message.contains("denied", ignoreCase = true) ||
+                message.contains("forbidden", ignoreCase = true) ->
+                "Permission denied by the AI provider. Check that this API key has access to the selected model and that the provider API is enabled."
+
+            failure.statusCode == 429 ||
+                message.contains("rate limit", ignoreCase = true) ||
+                message.contains("too many requests", ignoreCase = true) ->
+                "Rate limited. The AI provider needs a short break. Wait 30 seconds and try again."
+
+            message.contains("timed out", ignoreCase = true) ||
+                message.contains("timeout", ignoreCase = true) ->
+                "Request timed out. The AI provider is slow or overloaded. Try again in a moment."
+
+            message.contains("network", ignoreCase = true) ||
+                message.contains("connect", ignoreCase = true) ||
+                message.contains("resolve host", ignoreCase = true) ||
+                message.contains("SocketException", ignoreCase = true) ||
+                message.contains("offline", ignoreCase = true) ->
+                "No Internet Connection. Please check your WiFi or mobile data and try again."
+
+            message.contains("safety", ignoreCase = true) ||
+                message.contains("blocked", ignoreCase = true) ||
+                message.contains("filtered", ignoreCase = true) ->
+                "Content was blocked by the AI's safety filters. Try rephrasing your request."
+
+            message.contains("no visible text", ignoreCase = true) ->
+                "The AI returned no usable text. This can happen when a thinking model spends the whole token budget on reasoning. Try again or pick a Flash-Lite model in AI Settings."
+
+            failure.statusCode != null ->
+                context.getString(R.string.ai_state_error_generic, failure.message ?: detail)
 
             else ->
                 context.getString(R.string.ai_state_error_generic, detail)

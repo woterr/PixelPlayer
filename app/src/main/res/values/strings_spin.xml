@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spin_open">Spin for a song</string>
+    <string name="spin_title">Spin</string>
+    <string name="spin_subtitle">Let the drum pick what plays next</string>
+    <string name="spin_action">Spin</string>
+    <string name="spin_empty">Nothing to spin here yet</string>
+    <string name="spin_source_mix">Your mix</string>
+    <string name="spin_source_for_you">For you</string>
+    <string name="spin_source_liked">Liked</string>
+    <string name="spin_source_recent">Recent</string>
+</resources>

@@ -219,3 +219,6 @@
     public static int d(...);
     public static int i(...);
 }
+
+# ONNX Runtime is called from native code by name.
+-keep class ai.onnxruntime.** { *; }

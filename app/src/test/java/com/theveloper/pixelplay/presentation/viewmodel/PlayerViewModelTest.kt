@@ -298,6 +298,9 @@ class PlayerViewModelTest {
             mockListeningStatsTracker,
             mockDailyMixStateHolder,
             mockLyricsStateHolder,
+            mockk<com.theveloper.pixelplay.data.lyrics.ml.LyricsSyncManager>(relaxed = true) {
+                every { results } returns kotlinx.coroutines.flow.MutableSharedFlow()
+            },
             mockCastStateHolder,
             mockCastRouteStateHolder,
             mockQueueStateHolder,
@@ -322,7 +325,8 @@ class PlayerViewModelTest {
             sessionToken,
             mockMediaControllerFactory,
             mockYtMusicAuthManager,
-            mockYouTubePoolEngine
+            mockYouTubePoolEngine,
+            mockk<com.theveloper.pixelplay.data.youtube.SongLinkResolver>(relaxed = true)
         )
     }
 

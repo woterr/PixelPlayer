@@ -3,6 +3,7 @@ package com.theveloper.pixelplay.data.ai
 
 import com.theveloper.pixelplay.data.ai.provider.AiClientFactory
 import com.theveloper.pixelplay.data.ai.provider.AiProvider
+import com.theveloper.pixelplay.data.ai.provider.AiProviderException
 import com.theveloper.pixelplay.data.database.AiCacheDao
 import com.theveloper.pixelplay.data.database.AiCacheEntity
 import com.theveloper.pixelplay.data.preferences.AiPreferencesRepository
@@ -17,6 +18,16 @@ import timber.log.Timber
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/**
+ * The aggregate generation failure. [cause] is the selected provider's real
+ * error, so the UI can explain that instead of blaming a fallback provider's
+ * stale key.
+ */
+internal class AiGenerationException(
+    message: String,
+    primaryFailure: AiProviderException?,
+) : Exception(message, primaryFailure)
 
 @Singleton
 class AiHandler @Inject constructor(
@@ -193,6 +204,7 @@ class AiHandler @Inject constructor(
 
         val providersToTry = com.theveloper.pixelplay.data.ai.provider.AiProviderSupport.buildProviderChain(userProvider)
         val failedProviders = mutableListOf<String>()
+        var primaryFailure: AiProviderException? = null
         val now = System.currentTimeMillis()
 
         for (provider in providersToTry) {
@@ -259,6 +271,9 @@ class AiHandler @Inject constructor(
                 // AI Optimization: Robust failover logic—if one provider fails, we log and try the next in the chain
                 val failure = com.theveloper.pixelplay.data.ai.provider.AiProviderSupport.wrapThrowable(provider.displayName, e)
                 Timber.tag("AiHandler").w(e, "Provider ${provider.name} failed: ${failure.message}")
+                if (provider == userProvider && primaryFailure == null) {
+                    primaryFailure = failure
+                }
                 failedProviders.add("${provider.name}: ${failure.message ?: "Unknown error"}")
                 // Trigger cooldown only on provider-level outages and account problems.
                 if (failure.shouldCooldown()) {
@@ -283,6 +298,6 @@ class AiHandler @Inject constructor(
         }
         
         Timber.tag("AiHandler").e("All providers failed. Details: %s", failedProviders.joinToString(" | "))
-        throw Exception(errorMessage)
+        throw AiGenerationException(errorMessage, primaryFailure)
     }
 }

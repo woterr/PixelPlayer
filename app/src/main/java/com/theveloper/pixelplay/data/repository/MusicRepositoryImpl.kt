@@ -564,51 +564,44 @@ class MusicRepositoryImpl @Inject constructor(
 
     override fun searchSongs(query: String, titleOnly: Boolean): Flow<List<Song>> {
         if (query.isBlank()) return flowOf(emptyList())
+        val matcher = SearchMatcher(query)
         return combine(
             userPreferencesRepository.allowedDirectoriesFlow,
             userPreferencesRepository.blockedDirectoriesFlow
         ) { allowedDirs, blockedDirs ->
-            allowedDirs to blockedDirs
-        }.flatMapLatest { (allowedDirs, blockedDirs) ->
-            flow {
-                val (allowedParentDirs, applyDirectoryFilter) =
-                    computeAllowedDirs(allowedDirs, blockedDirs)
-                emit(
-                    musicDao.searchSongsLimited(
-                        query = query,
-                        allowedParentDirs = allowedParentDirs,
-                        applyDirectoryFilter = applyDirectoryFilter,
-                        limit = SEARCH_RESULTS_LIMIT,
-                        titleOnly = titleOnly
-                    )
-                )
-            }.flatMapLatest { it }
-        }.map { entities ->
-            entities.map { it.toSong() }
+            computeAllowedDirs(allowedDirs, blockedDirs)
+        }.flatMapLatest { (allowedParentDirs, applyDirectoryFilter) ->
+            musicDao.getSongSearchCandidates(matcher.sqlToken, allowedParentDirs, applyDirectoryFilter)
+        }.map { candidates ->
+            // Ranked before the limit, so that the best match is never the one cut off.
+            candidates.rankedBy { song ->
+                if (titleOnly) matcher.rank(song.title) else matcher.rank(song.title, song.artistName, song.albumName)
+            }.take(SEARCH_RESULTS_LIMIT).map { it.id.toString() }
+        }.distinctUntilChanged().flatMapLatest { ids ->
+            getSongsByIds(ids)
         }.flowOn(Dispatchers.IO)
     }
 
-
     override fun searchAlbums(query: String, minTracks: Int): Flow<List<Album>> {
         if (query.isBlank()) return flowOf(emptyList())
-        return musicDao.searchAlbums(query, emptyList(), false, minTracks).map { entities ->
-            entities.map { it.toAlbum() }
+        val matcher = SearchMatcher(query)
+        return musicDao.searchAlbums(matcher.sqlToken, emptyList(), false, minTracks).map { entities ->
+            entities.rankedBy { matcher.rank(it.title, it.artistName) }.map { it.toAlbum() }
         }.flowOn(Dispatchers.IO)
     }
 
     override fun searchArtists(query: String): Flow<List<Artist>> {
         if (query.isBlank()) return flowOf(emptyList())
-        return musicDao.searchArtists(query, emptyList(), false).map { entities ->
-            entities.map { it.toArtist() }
+        val matcher = SearchMatcher(query)
+        return musicDao.searchArtists(matcher.sqlToken, emptyList(), false).map { entities ->
+            entities.rankedBy { matcher.rank(it.name) }.map { it.toArtist() }
         }.flowOn(Dispatchers.IO)
     }
 
     override suspend fun searchPlaylists(query: String): List<Playlist> {
         if (query.isBlank()) return emptyList()
-        return playlistPreferencesRepository.userPlaylistsFlow.first()
-            .filter { playlist ->
-                playlist.name.contains(query, ignoreCase = true)
-            }
+        val matcher = SearchMatcher(query)
+        return playlistPreferencesRepository.userPlaylistsFlow.first().rankedBy { matcher.rank(it.name) }
     }
 
     override fun searchAll(query: String, filterType: SearchFilterType): Flow<List<SearchResultItem>> {
@@ -636,7 +629,7 @@ class MusicRepositoryImpl @Inject constructor(
                         }
                     }
                 }
-                SearchFilterType.SONGS -> searchSongs(query, titleOnly = true).map { songs -> songs.map { SearchResultItem.SongItem(it) } }
+                SearchFilterType.SONGS -> searchSongs(query).map { songs -> songs.map { SearchResultItem.SongItem(it) } }
                 SearchFilterType.ALBUMS -> searchAlbums(query, minTracks).map { albums -> albums.map { SearchResultItem.AlbumItem(it) } }
                 SearchFilterType.ARTISTS -> searchArtists(query).map { artists -> artists.map { SearchResultItem.ArtistItem(it) } }
                 SearchFilterType.PLAYLISTS -> playlistsFlow.map { playlists -> playlists.map { SearchResultItem.PlaylistItem(it) } }

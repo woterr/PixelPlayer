@@ -15,17 +15,19 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +65,8 @@ fun DiscoverSection(
     songs: List<Song>,
     playerViewModel: PlayerViewModel,
     currentSongId: String? = null,
+    isRefreshing: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     if (songs.size < DiscoverSectionMinSongsToShow) return
@@ -88,28 +92,56 @@ fun DiscoverSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            FilledIconButton(
-                modifier = Modifier
-                    .height(40.dp)
-                    .width(64.dp),
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.secondary
-                ),
-                enabled = songs.isNotEmpty(),
-                onClick = {
-                    playerViewModel.playSongs(
-                        songsToPlay = songs,
-                        startSong = songs.first(),
-                        queueName = queueName
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (onRefresh != null) {
+                    IconButton(
+                        onClick = { if (!isRefreshing) onRefresh() },
+                        enabled = !isRefreshing,
+                        colors = IconButtonDefaults.iconButtonColors(
+                            contentColor = MaterialTheme.colorScheme.secondary
+                        )
+                    ) {
+                        if (isRefreshing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = stringResource(R.string.home_discover_refresh),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+                FilledIconButton(
+                    modifier = Modifier
+                        .height(40.dp)
+                        .width(64.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.secondary
+                    ),
+                    enabled = songs.isNotEmpty(),
+                    onClick = {
+                        playerViewModel.playSongs(
+                            songsToPlay = songs,
+                            startSong = songs.first(),
+                            queueName = queueName
+                        )
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
             }
         }
 
@@ -142,10 +174,12 @@ private fun DiscoverCard(
     isCurrentSong: Boolean,
     onClick: () -> Unit
 ) {
+    // Only the album art carries the rounded shape: clipping the whole tile
+    // rounded off the title/artist text as well, which looked like the text
+    // was being masked by the corners.
     Column(
         modifier = Modifier
             .width(DiscoverCardSize)
-            .clip(DiscoverCardShape)
             .clickable(onClick = onClick)
     ) {
         Card(

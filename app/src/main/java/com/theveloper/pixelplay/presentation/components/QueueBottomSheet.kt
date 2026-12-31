@@ -143,6 +143,7 @@ import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.presentation.components.AutoScrollingText
 import com.theveloper.pixelplay.presentation.components.SmartImage
+import com.theveloper.pixelplay.presentation.components.jam.PixelJamSheet
 import com.theveloper.pixelplay.presentation.components.subcomps.PlayingEqIcon
 import com.theveloper.pixelplay.presentation.components.player.AnimatedPlaybackControls
 import com.theveloper.pixelplay.presentation.viewmodel.PlayerUiState
@@ -214,6 +215,7 @@ fun QueueBottomSheet(
     viewModel: PlayerViewModel = hiltViewModel(),
     playlistViewModel: PlaylistViewModel = hiltViewModel(),
     settingsViewModel: SettingsViewModel = hiltViewModel(),
+    featureFlagsViewModel: com.theveloper.pixelplay.presentation.viewmodel.FeatureFlagsViewModel = hiltViewModel(),
     queue: List<Song>,
     currentQueueSourceName: String,
     currentSongId: String?,
@@ -259,6 +261,17 @@ fun QueueBottomSheet(
     var showTimerOptions by rememberSaveable { mutableStateOf(false) }
     var showClearQueueDialog by remember { mutableStateOf(false) }
     var isFabExpanded by rememberSaveable { mutableStateOf(false) }
+    var showJamSheet by rememberSaveable { mutableStateOf(false) }
+    var pendingJamCode by rememberSaveable { mutableStateOf<String?>(null) }
+    val jamEnabled by featureFlagsViewModel.jamEnabled.collectAsStateWithLifecycle()
+    val jamInviteCode by viewModel.pendingJamInviteCode.collectAsStateWithLifecycle()
+    LaunchedEffect(jamInviteCode) {
+        jamInviteCode?.let { code ->
+            pendingJamCode = code
+            showJamSheet = true
+            viewModel.consumeJamInvite()
+        }
+    }
     // Hoist resource strings at composition time so they react to locale changes
     // and can be safely captured in onClick lambdas.
     val queueNamedSuffixTemplate = stringResource(R.string.queue_save_playlist_named)
@@ -974,7 +987,9 @@ fun QueueBottomSheet(
                         isTimerActive = isTimerActiveDerived,
                         onToggleShuffle = onToggleShuffle,
                         onToggleRepeat = onToggleRepeat,
-                        onTimerClick = { showTimerOptions = true }
+                        onTimerClick = { showTimerOptions = true },
+                        onJamClick = { showJamSheet = true },
+                        isJamEnabled = jamEnabled,
                     )
 
                     Spacer(modifier = Modifier.width(4.dp))
@@ -1210,6 +1225,16 @@ fun QueueBottomSheet(
                 }
             )
         }
+
+        if (showJamSheet) {
+            PixelJamSheet(
+                initialCode = pendingJamCode,
+                onDismiss = {
+                    showJamSheet = false
+                    pendingJamCode = null
+                },
+            )
+        }
     }
 }
 
@@ -1409,6 +1434,8 @@ private fun QueueControlsToolbar(
     onToggleShuffle: () -> Unit,
     onToggleRepeat: () -> Unit,
     onTimerClick: () -> Unit,
+    onJamClick: () -> Unit,
+    isJamEnabled: Boolean,
     modifier: Modifier = Modifier
 ) {
     val activeColors = IconButtonDefaults.filledIconButtonColors(
@@ -1475,6 +1502,19 @@ private fun QueueControlsToolbar(
                     imageVector = Icons.Rounded.Timer,
                     contentDescription = stringResource(R.string.queue_cd_sleep_timer_action),
                 )
+            }
+            if (isJamEnabled) {
+                Spacer(modifier = Modifier.width(12.dp))
+                FilledTonalIconButton(
+                    onClick = onJamClick,
+                    colors = inactiveColors,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_pixel_jam),
+                        contentDescription = stringResource(R.string.queue_cd_start_pixel_jam),
+                    )
+                }
             }
         }
     }

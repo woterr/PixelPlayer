@@ -555,6 +555,8 @@
 
     <!-- AiStateHolder -->
     <string name="ai_state_error_api_key">Please configure a valid API key for the selected AI provider in Settings.</string>
+    <string name="ai_state_error_gemini_api_key">Gemini rejected this API key, even though it may look valid in AI Studio. Open AI Studio → API Keys and choose “Restrict to Gemini API only” for this key (unrestricted keys are rejected for generation), or create a new auth key and paste it again in Settings.</string>
+    <string name="ai_state_error_gemini_project">Gemini denied inference for this project. The key can be valid while the project has no free-tier access or billing is inactive. Check the project status and billing in Google AI Studio, or use a key from another project.</string>
     <string name="ai_state_error_generic">AI Error: %s</string>
     <string name="ai_state_error_quota">The selected AI provider rejected the request because the account has no credits or available quota.</string>
     <string name="ai_state_error_model_unavailable">The selected AI model is no longer available. PixelPlayer tried to switch to a supported model automatically.</string>

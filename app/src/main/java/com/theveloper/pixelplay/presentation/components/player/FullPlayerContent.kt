@@ -106,6 +106,7 @@ import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.derivedStateOf
@@ -119,10 +120,17 @@ import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.preferences.AlbumArtQuality
 import com.theveloper.pixelplay.data.preferences.CarouselStyle
 import com.theveloper.pixelplay.data.preferences.FullPlayerLoadingTweaks
+import com.theveloper.pixelplay.data.preferences.PlayerStyle
 import com.theveloper.pixelplay.presentation.components.AlbumCarouselSection
 import com.theveloper.pixelplay.presentation.components.AutoScrollingTextOnDemand
 import com.theveloper.pixelplay.presentation.components.LocalMaterialTheme
 import com.theveloper.pixelplay.presentation.components.LyricsSheet
+import com.theveloper.pixelplay.presentation.components.SafeOriginalAlbumArtSize
+import com.theveloper.pixelplay.presentation.components.player.styles.PlayerStylePickerSheet
+import com.theveloper.pixelplay.presentation.components.player.styles.StyledPlayer
+import com.theveloper.pixelplay.presentation.components.player.styles.StyledPlayerActions
+import com.theveloper.pixelplay.presentation.components.player.styles.StyledPlayerModel
+import com.theveloper.pixelplay.presentation.components.player.styles.rememberBuffering
 import com.theveloper.pixelplay.presentation.components.scoped.rememberSmoothProgress
 import com.theveloper.pixelplay.presentation.components.subcomps.FetchLyricsDialog
 import com.theveloper.pixelplay.presentation.viewmodel.LyricsSearchUiState
@@ -366,6 +374,10 @@ fun FullPlayerContent(
                 },
                 onImport = {
                     filePickerLauncher.launch(com.theveloper.pixelplay.utils.LyricsImportSecurity.pickerMimeTypes())
+                },
+                onGenerated = {
+                    showFetchLyricsDialog = false
+                    showLyricsSheet = true
                 }
             )
         }
@@ -613,9 +625,7 @@ fun FullPlayerContent(
         )
     }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        modifier = Modifier.pointerInput(currentSheetState, queueGestureBottomExclusionPx) {
+    val queueDragModifier = Modifier.pointerInput(currentSheetState, queueGestureBottomExclusionPx) {
             val queueDragActivationThresholdPx = 4.dp.toPx()
             val quickFlickVelocityThreshold = -520f
 
@@ -669,7 +679,80 @@ fun FullPlayerContent(
                     onQueueRelease(totalDrag, velocity)
                 }
             }
-        },
+        }
+
+    val playerStyle by playerViewModel.playerStyle.collectAsStateWithLifecycle()
+    var showStylePicker by rememberSaveable { mutableStateOf(false) }
+    // The styles are portrait compositions; landscape keeps the Classic two-pane layout.
+    if (playerStyle != PlayerStyle.CLASSIC && !isLandscape) {
+        val isPlaying = isPlayingProvider()
+        Box(queueDragModifier.fillMaxSize()) {
+            StyledPlayer(
+                style = playerStyle,
+                model = StyledPlayerModel(
+                    song = song,
+                    queue = currentPlaybackQueue,
+                    queueIndex = currentQueueIndex ?: -1,
+                    isPlaying = isPlaying,
+                    isBuffering = rememberBuffering(playWhenReadyProvider() && !isPlaying),
+                    isFavorite = isFavoriteProvider(),
+                    isShuffleEnabled = isShuffleEnabled,
+                    isShuffleBusy = shuffleTransitionInProgress,
+                    repeatMode = repeatMode,
+                    durationMs = totalDurationValue,
+                    isAnimating = allowRealtimeUpdates && !showLyricsSheet,
+                    artSize = albumArtQuality.maxSize.let {
+                        if (it == 0) SafeOriginalAlbumArtSize else coil.size.Size(it, it)
+                    },
+                    isCasting = isRemotePlaybackActive,
+                    isCastConnecting = isCastConnecting,
+                    isBluetoothActive = isBluetoothEnabled && !bluetoothName.isNullOrEmpty(),
+                ),
+                actions = StyledPlayerActions(
+                    onPlayPause = onPlayPause,
+                    onNext = onNextWithOptimisticCarousel,
+                    onPrevious = onPreviousWithOptimisticCarousel,
+                    onSeek = onSeek,
+                    onQueueItem = onAlbumSongSelected,
+                    onCollapse = onCollapse,
+                    onQueue = onSongMetadataQueueClick,
+                    onCast = onShowCastClicked,
+                    onLyrics = onLyricsClick,
+                    onShuffle = onShuffleToggle,
+                    onRepeat = onRepeatToggle,
+                    onFavorite = onFavoriteToggle,
+                    onAlbum = { playerViewModel.triggerAlbumNavigationFromPlayer(song.albumId) },
+                    onArtist = onSongMetadataArtistClick,
+                    onCopyLink = { playerViewModel.copyShareLink(song) },
+                    onPickStyle = { showStylePicker = true },
+                ),
+                positionProvider = currentPositionProvider,
+                seekBar = { activeColor, baseColor ->
+                    FullPlayerProgressSection(
+                        song = song,
+                        playbackMetadataMediaId = playbackAudioMetadata.mediaId,
+                        playbackMetadataMimeType = playbackAudioMetadata.mimeType,
+                        playbackMetadataBitrate = playbackAudioMetadata.bitrate,
+                        playbackMetadataSampleRate = playbackAudioMetadata.sampleRate,
+                        currentPositionProvider = currentPositionProvider,
+                        totalDurationValue = totalDurationValue,
+                        showPlayerFileInfo = showPlayerFileInfo,
+                        onSeek = onSeek,
+                        expansionFractionProvider = expansionFractionProvider,
+                        isPlayingProvider = isPlayingProvider,
+                        currentSheetState = currentSheetState,
+                        progressActiveColor = activeColor,
+                        playerOnBaseColor = baseColor,
+                        allowRealtimeUpdates = allowRealtimeUpdates,
+                        isSheetDragGestureActive = isSheetDragGestureActive,
+                        loadingTweaks = loadingTweaks
+                    )
+                },
+            )
+        }
+    } else Scaffold(
+        containerColor = Color.Transparent,
+        modifier = queueDragModifier,
         topBar = {
             // MD3: TopAppBar 在竖屏时滑入，横屏时向上滑出淡出
             AnimatedVisibility(
@@ -867,6 +950,22 @@ fun FullPlayerContent(
                                 }
                             }
 
+                            // Copy the YouTube Music link
+                            Box(
+                                modifier = Modifier
+                                    .size(height = 42.dp, width = 46.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(playerOnAccentColor.copy(alpha = 0.7f))
+                                    .clickable { playerViewModel.copyShareLink(song) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = androidx.compose.material.icons.Icons.Rounded.Link,
+                                    contentDescription = stringResource(R.string.player_action_copy_link),
+                                    tint = playerAccentColor
+                                )
+                            }
+
                             // Queue Button
                             Box(
                                 modifier = Modifier
@@ -944,6 +1043,7 @@ fun FullPlayerContent(
         LyricsSheet(
             stablePlayerStateFlow = playerViewModel.stablePlayerState,
             playbackPositionFlow = playerViewModel.currentPlaybackPosition,
+            onApplyTapToSync = { playerViewModel.applyTapSyncedLyrics(it) },
             lyricsSearchUiState = lyricsSearchUiState,
             resetLyricsForCurrentSong = {
                 showLyricsSheet = false
@@ -980,6 +1080,14 @@ fun FullPlayerContent(
             onShuffleToggle = onShuffleToggle,
             onRepeatToggle = onRepeatToggle,
             onFavoriteToggle = onFavoriteToggle
+        )
+    }
+
+    if (showStylePicker) {
+        PlayerStylePickerSheet(
+            selected = playerStyle,
+            onSelect = playerViewModel::setPlayerStyle,
+            onDismiss = { showStylePicker = false }
         )
     }
 

@@ -1,5 +1,8 @@
 package com.theveloper.pixelplay.presentation.screens
 
+import com.theveloper.pixelplay.presentation.components.player.styles.playerStyleName
+import com.theveloper.pixelplay.presentation.components.player.styles.PlayerStylePickerSheet
+import androidx.compose.material.icons.rounded.Palette
 import com.theveloper.pixelplay.presentation.navigation.navigateSafely
 import com.theveloper.pixelplay.presentation.components.BackupModuleSelectionDialog
 import com.theveloper.pixelplay.data.preferences.AiPreferencesRepository
@@ -595,6 +598,22 @@ fun SettingsCategoryScreen(
                             }
 
                             SettingsSubsection(title = stringResource(R.string.settings_now_playing_section)) {
+                                val playerStyle by settingsViewModel.playerStyle.collectAsStateWithLifecycle()
+                                var showPlayerStylePicker by remember { mutableStateOf(false) }
+                                SettingsItem(
+                                    title = stringResource(R.string.player_style_title),
+                                    subtitle = stringResource(R.string.player_style_subtitle, playerStyleName(playerStyle)),
+                                    leadingIcon = { Icon(Icons.Rounded.Palette, null, tint = MaterialTheme.colorScheme.secondary) },
+                                    trailingIcon = { Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    onClick = { showPlayerStylePicker = true }
+                                )
+                                if (showPlayerStylePicker) {
+                                    PlayerStylePickerSheet(
+                                        selected = playerStyle,
+                                        onSelect = settingsViewModel::setPlayerStyle,
+                                        onDismiss = { showPlayerStylePicker = false }
+                                    )
+                                }
                                 ThemeSelectorItem(
                                     label = stringResource(R.string.settings_player_theme_title),
                                     description = stringResource(R.string.settings_player_theme_subtitle),

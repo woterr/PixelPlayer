@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_style_title">Player style</string>
+    <string name="player_style_subtitle">Current: %1$s</string>
+    <string name="player_style_sheet_subtitle">Tap one to apply it. In the new styles, hold the cover to come back here.</string>
+    <string name="player_style_classic">Classic</string>
+    <string name="player_style_classic_desc">The original PixelPlayer</string>
+    <string name="player_style_editorial">Editorial</string>
+    <string name="player_style_editorial_desc">Two-tone magazine</string>
+    <string name="player_style_gesture">Gesture</string>
+    <string name="player_style_gesture_desc">Swipe through covers</string>
+    <string name="player_style_canvas">Canvas</string>
+    <string name="player_style_canvas_desc">Full-bleed artwork</string>
+    <string name="player_style_bento">Bento</string>
+    <string name="player_style_bento_desc">Squishy grid of tiles</string>
+    <string name="player_style_sticker">Sticker</string>
+    <string name="player_style_sticker_desc">Peel the cover to skip</string>
+    <string name="player_style_morph">Morph</string>
+    <string name="player_style_morph_desc">A shape that breathes</string>
+    <string name="player_style_dial">Dial</string>
+    <string name="player_style_dial_desc">Turn the ring to seek</string>
+    <string name="player_style_hero">Hero</string>
+    <string name="player_style_hero_desc">Big cover, big play button</string>
+    <string name="player_action_play">Play</string>
+    <string name="player_action_pause">Pause</string>
+    <string name="player_action_next">Next</string>
+    <string name="player_action_previous">Previous</string>
+    <string name="player_action_shuffle">Shuffle</string>
+    <string name="player_action_repeat">Repeat</string>
+    <string name="player_action_favorite">Favorite</string>
+    <string name="player_action_lyrics">Lyrics</string>
+    <string name="player_action_change_style">Change player style</string>
+    <string name="player_action_show_controls">Show or hide controls</string>
+    <string name="player_action_seek">Playback position</string>
+    <string name="player_playing_from">Playing from</string>
+    <string name="player_queue_end">End of queue</string>
+    <string name="player_action_copy_link">Copy YouTube Music link</string>
+    <string name="share_link_finding">Finding this song on YouTube Music…</string>
+    <string name="share_link_copied">YouTube Music link copied</string>
+    <string name="share_link_copied_search">No exact match, copied a search link</string>
+</resources>

@@ -20,6 +20,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.layout.heightIn
@@ -35,7 +37,6 @@ import com.theveloper.pixelplay.presentation.components.subcomps.SelectionAction
 import com.theveloper.pixelplay.presentation.components.subcomps.SelectionCountPill
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -44,7 +45,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -56,6 +56,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import com.theveloper.pixelplay.presentation.screens.search.components.YouTubeCollectionSheet
+import com.theveloper.pixelplay.presentation.screens.search.components.YouTubeCollectionRow
+import com.theveloper.pixelplay.presentation.screens.search.components.searchSections
+import com.theveloper.pixelplay.presentation.screens.search.components.SearchSection
+import com.theveloper.pixelplay.data.youtube.YouTubeCollection
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.Surface
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -65,7 +76,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -93,10 +103,11 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -291,17 +302,34 @@ fun SearchScreen(
         if (searchQuery.isBlank()) {
             emptyList()
         } else {
+            val typed = searchQuery.trim()
             searchHistory
                 .map { it.query }
                 .filter { query ->
                     query.isNotBlank() &&
-                        !query.equals(searchQuery, ignoreCase = true) &&
-                        query.contains(searchQuery, ignoreCase = true)
+                        !query.equals(typed, ignoreCase = true) &&
+                        query.contains(typed, ignoreCase = true)
                 }
                 .distinctBy { it.lowercase() }
-                .take(4)
+                .take(3)
         }
     }
+    val onlineSuggestions by playerViewModel.searchSuggestions.collectAsStateWithLifecycle()
+    // The online ones belong to the query before while the next one is on its way.
+    val completions = remember(searchQuery, searchSuggestions, onlineSuggestions) {
+        val typed = searchQuery.trim()
+        onlineSuggestions.filter { suggestion ->
+            suggestion.startsWith(typed, ignoreCase = true) && !suggestion.equals(typed, ignoreCase = true) &&
+                searchSuggestions.none { it.equals(suggestion, ignoreCase = true) }
+        }
+    }
+    val isYouTubeUnreachable by playerViewModel.isYouTubeSearchUnreachable.collectAsStateWithLifecycle()
+    val sections = remember(searchResults, currentFilter) { searchSections(searchResults, currentFilter) }
+    var openCollection by remember { mutableStateOf<YouTubeCollection?>(null) }
+    var isSearchFocused by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    // Leaving the recent searches with Back brings the genres back.
+    BackHandler(enabled = isSearchFocused && searchQuery.isBlank() && !anySelectionMode) { focusManager.clearFocus() }
     val autofillSuggestion = remember(searchQuery, searchSuggestions) {
         searchSuggestions.firstOrNull {
             it.length > searchQuery.length && it.startsWith(searchQuery, ignoreCase = true)
@@ -395,19 +423,9 @@ fun SearchScreen(
                                     playerViewModel.updateSearchQuery(it)
                                 },
                                 onSearch = { query ->
-                                    val submitted = if (
-                                        query.isNotBlank() &&
-                                        autofillSuggestion != null &&
-                                        autofillSuggestion.startsWith(query, ignoreCase = true)
-                                    ) {
-                                        autofillSuggestion
-                                    } else {
-                                        query
-                                    }
-                                    if (submitted.isNotBlank()) {
-                                        searchQuery = submitted
-                                        playerViewModel.updateSearchQuery(submitted)
-                                        playerViewModel.onSearchQuerySubmitted(submitted)
+                                    // Exactly what was typed; a completion is only used when tapped.
+                                    if (query.isNotBlank()) {
+                                        playerViewModel.onSearchQuerySubmitted(query.trim())
                                     }
                                     keyboardController?.hide()
                                 },
@@ -415,7 +433,8 @@ fun SearchScreen(
                                 onAcceptAutofill = acceptAutofill,
                                 placeholder = stringResource(R.string.search_placeholder),
                                 focusRequester = searchInputFocusRequester,
-                                keyboardController = keyboardController
+                                keyboardController = keyboardController,
+                                onFocusChange = { isSearchFocused = it }
                             )
                         },
                         expanded = false,
@@ -463,7 +482,21 @@ fun SearchScreen(
                 },
                 label = "search_mode_transition"
             ) { isGenreMode ->
-                if (isGenreMode) {
+                if (isGenreMode && isSearchFocused && searchHistory.isNotEmpty() && !anySelectionMode) {
+                    Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                        SearchHistoryList(
+                            historyItems = searchHistory,
+                            onHistoryClick = { query ->
+                                searchQuery = query
+                                playerViewModel.updateSearchQuery(query)
+                                playerViewModel.onSearchQuerySubmitted(query)
+                                keyboardController?.hide()
+                            },
+                            onHistoryDelete = playerViewModel::deleteSearchHistoryItem,
+                            onClearAllHistory = playerViewModel::clearSearchHistory
+                        )
+                    }
+                } else if (isGenreMode) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         if (isGenreSelectionMode) {
                             SelectionActionRow(
@@ -539,15 +572,15 @@ fun SearchScreen(
                                 onSelectAll = {
                                     when {
                                         isSongSelectionMode -> {
-                                            val songsToSelect = searchResults.filterIsInstance<SearchResultItem.SongItem>().map { it.song }
+                                            val songsToSelect = sections.flatMap { it.items }.filterIsInstance<SearchResultItem.SongItem>().map { it.song }
                                             multiSelectionState.selectAll(songsToSelect)
                                         }
                                         isPlaylistSelectionMode -> {
-                                            val playlistsToSelect = searchResults.filterIsInstance<SearchResultItem.PlaylistItem>().map { it.playlist }
+                                            val playlistsToSelect = sections.flatMap { it.items }.filterIsInstance<SearchResultItem.PlaylistItem>().map { it.playlist }
                                             playlistSelectionState.selectAll(playlistsToSelect)
                                         }
                                         isAlbumSelectionMode -> {
-                                            val albumsToSelect = searchResults.filterIsInstance<SearchResultItem.AlbumItem>().map { it.album }
+                                            val albumsToSelect = sections.flatMap { it.items }.filterIsInstance<SearchResultItem.AlbumItem>().map { it.album }
                                             val remaining = MAX_ALBUM_MULTI_SELECTION - selectedAlbums.size
                                             if (remaining <= 0) {
                                                 playerViewModel.sendToast(
@@ -580,12 +613,12 @@ fun SearchScreen(
                                     .padding(vertical = 8.dp, horizontal = 8.dp)
                             )
                         } else {
-                            FlowRow(
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
                                     .padding(vertical = 8.dp, horizontal = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(0.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 SearchFilterChip(SearchFilterType.ALL, currentFilter, playerViewModel)
                                 SearchFilterChip(SearchFilterType.SONGS, currentFilter, playerViewModel)
@@ -594,9 +627,10 @@ fun SearchScreen(
                                 SearchFilterChip(SearchFilterType.PLAYLISTS, currentFilter, playerViewModel)
                             }
                         }
-                        if (!anySelectionMode && searchSuggestions.isNotEmpty()) {
+                        if (!anySelectionMode && (searchSuggestions.isNotEmpty() || completions.isNotEmpty())) {
                             SearchSuggestionChips(
-                                suggestions = searchSuggestions,
+                                history = searchSuggestions,
+                                completions = completions,
                                 onSuggestionClick = { suggestion ->
                                     searchQuery = suggestion
                                     playerViewModel.updateSearchQuery(suggestion)
@@ -621,18 +655,30 @@ fun SearchScreen(
                                         colorScheme = colorScheme
                                     )
 
-                                    SearchContentState.Empty -> EmptySearchResults(
-                                        searchQuery = searchQuery,
-                                        colorScheme = colorScheme
-                                    )
+                                    SearchContentState.Empty -> Column {
+                                        if (isYouTubeUnreachable) {
+                                            YouTubeUnreachableNotice(onRetry = { playerViewModel.performSearch(searchQuery) })
+                                        }
+                                        EmptySearchResults(
+                                            searchQuery = searchQuery,
+                                            colorScheme = colorScheme
+                                        )
+                                    }
 
                                     SearchContentState.Results -> SearchResultsList(
                                         results = searchResults,
+                                        sections = sections,
+                                        isLoadingMore = isSearching,
+                                        isYouTubeUnreachable = isYouTubeUnreachable,
+                                        onRetry = { playerViewModel.performSearch(searchQuery) },
+                                        currentFilter = currentFilter,
+                                        onSeeAll = playerViewModel::updateSearchFilter,
+                                        onOpenCollection = { openCollection = it },
                                         searchQuery = searchQuery,
                                         playerViewModel = playerViewModel,
                                         onItemSelected = {
                                             if (searchQuery.isNotBlank()) {
-                                                playerViewModel.onSearchQuerySubmitted(searchQuery)
+                                                playerViewModel.onSearchQuerySubmitted(searchQuery.trim())
                                             }
                                         },
                                         currentPlayingSongId = stablePlayerState.currentSong?.id,
@@ -722,6 +768,19 @@ fun SearchScreen(
         )
 
 
+    }
+
+    openCollection?.let { collection ->
+        YouTubeCollectionSheet(
+            collection = collection,
+            currentSongId = stablePlayerState.currentSong?.id,
+            isPlaying = stablePlayerState.isPlaying,
+            loadSongs = playerViewModel::songsOf,
+            onPlay = { songs, start -> playerViewModel.showAndPlaySong(start, songs, collection.title) },
+            onShuffle = { songs -> playerViewModel.playSongsShuffled(songs, collection.title) },
+            onSongOptions = handleSongMoreOptionsClick,
+            onDismiss = { openCollection = null }
+        )
     }
 
     if (showSongInfoBottomSheet && selectedSongForInfo != null) {
@@ -982,14 +1041,44 @@ fun SearchScreen(
 }
 
 @Composable
-fun SearchResultSectionHeader(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+fun SearchResultSectionHeader(title: String, onSeeAll: (() -> Unit)? = null) {
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp, horizontal = 4.dp)
-    )
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            modifier = Modifier.weight(1f)
+        )
+        if (onSeeAll != null) {
+            TextButton(onClick = onSeeAll) { Text(stringResource(R.string.search_see_all)) }
+        }
+    }
+}
+
+@Composable
+private fun YouTubeUnreachableNotice(onRetry: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(26.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.search_youtube_unreachable),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onRetry) { Text(stringResource(R.string.search_try_again)) }
+        }
+    }
 }
 
 @Composable
@@ -1046,8 +1135,9 @@ fun SearchHistoryListItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .pointerInput(Unit) { detectTapGestures(onTap = { onHistoryClick(item.query) }) }
-            .padding(horizontal = 8.dp, vertical = 12.dp),
+            .clip(RoundedCornerShape(20.dp))
+            .clickable { onHistoryClick(item.query) }
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -1086,7 +1176,8 @@ private fun SearchQueryInputField(
     onAcceptAutofill: () -> Unit,
     placeholder: String,
     focusRequester: FocusRequester,
-    keyboardController: SoftwareKeyboardController?
+    keyboardController: SoftwareKeyboardController?,
+    onFocusChange: (Boolean) -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val textStyle = MaterialTheme.typography.bodyLarge.copy(color = colorScheme.onSurface)
@@ -1132,18 +1223,20 @@ private fun SearchQueryInputField(
             }
         }
 
+        var edited by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
         BasicTextField(
-            value = query,
-            onValueChange = onQueryChange,
+            // A query set from outside, by tapping a suggestion, continues at its end.
+            value = if (edited.text == query) edited else TextFieldValue(query, TextRange(query.length)),
+            onValueChange = {
+                edited = it
+                if (it.text != query) onQueryChange(it.text)
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = startPadding, end = endPadding)
                 .align(Alignment.CenterStart)
                 .focusRequester(focusRequester)
-                .onFocusChanged { state ->
-                    // Tapping/focusing the bar accepts the visible completion.
-                    if (state.isFocused) onAcceptAutofill()
-                },
+                .onFocusChanged { state -> onFocusChange(state.isFocused) },
             singleLine = true,
             textStyle = textStyle,
             cursorBrush = SolidColor(colorScheme.primary),
@@ -1216,49 +1309,38 @@ private fun SearchQueryInputField(
     }
 }
 
+/** Earlier searches first, then completions. One line that scrolls, so the results stay in view. */
 @Composable
 private fun SearchSuggestionChips(
-    suggestions: List<String>,
+    history: List<String>,
+    completions: List<String>,
     onSuggestionClick: (String) -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Icon(
-            imageVector = Icons.Rounded.History,
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-        )
-        FlowRow(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            suggestions.forEach { suggestion ->
-                FilterChip(
-                    selected = false,
-                    onClick = { onSuggestionClick(suggestion) },
-                    label = {
-                        Text(
-                            text = suggestion,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f)
-                    )
-                )
-            }
-        }
+        items(history, key = { "history_$it" }) { SuggestionChip(it, Icons.Rounded.History, onSuggestionClick) }
+        items(completions.distinct(), key = { "online_$it" }) { SuggestionChip(it, Icons.Rounded.Search, onSuggestionClick) }
     }
 }
 
+@Composable
+private fun SuggestionChip(text: String, icon: ImageVector, onClick: (String) -> Unit) {
+    FilterChip(
+        selected = false,
+        onClick = { onClick(text) },
+        shape = CircleShape,
+        label = { Text(text = text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f)
+        )
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SearchLoadingIndicator(colorScheme: ColorScheme) {
     Column(
@@ -1267,11 +1349,7 @@ private fun SearchLoadingIndicator(colorScheme: ColorScheme) {
             .padding(vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(36.dp),
-            color = colorScheme.primary,
-            strokeWidth = 3.dp
-        )
+        LoadingIndicator(modifier = Modifier.size(56.dp), color = colorScheme.primary)
         Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = stringResource(R.string.search_searching),
@@ -1322,9 +1400,17 @@ fun EmptySearchResults(searchQuery: String, colorScheme: ColorScheme) {
 
 
 @androidx.annotation.OptIn(UnstableApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SearchResultsList(
     results: List<SearchResultItem>,
+    sections: List<SearchSection>,
+    isLoadingMore: Boolean,
+    isYouTubeUnreachable: Boolean,
+    onRetry: () -> Unit,
+    currentFilter: SearchFilterType,
+    onSeeAll: (SearchFilterType) -> Unit,
+    onOpenCollection: (YouTubeCollection) -> Unit,
     searchQuery: String,
     playerViewModel: PlayerViewModel,
     onItemSelected: () -> Unit,
@@ -1362,25 +1448,11 @@ fun SearchResultsList(
         return
     }
 
-    val groupedResults = remember(results) {
-        results.groupBy { item ->
-            when (item) {
-                is SearchResultItem.SongItem -> SearchFilterType.SONGS
-                is SearchResultItem.AlbumItem -> SearchFilterType.ALBUMS
-                is SearchResultItem.ArtistItem -> SearchFilterType.ARTISTS
-                is SearchResultItem.PlaylistItem -> SearchFilterType.PLAYLISTS
-            }
-        }
+    val songResultsQueue = remember(results) {
+        results.mapNotNull { (it as? SearchResultItem.SongItem)?.song }
     }
-    val songResultsQueue = remember(groupedResults) {
-        buildList {
-            groupedResults[SearchFilterType.SONGS]
-                ?.forEach { item ->
-                    val song = (item as? SearchResultItem.SongItem)?.song ?: return@forEach
-                    add(song)
-                }
-        }
-    }
+    val rowScope = rememberCoroutineScope()
+    val couldNotLoad = stringResource(R.string.search_collection_empty)
     val searchQueueName = remember(searchQuery) {
         searchQuery.trim()
             .takeIf { it.isNotEmpty() }
@@ -1399,17 +1471,12 @@ fun SearchResultsList(
         }
     }
 
-    val sectionOrder = listOf(
-        SearchFilterType.SONGS,
-        SearchFilterType.ALBUMS,
-        SearchFilterType.ARTISTS,
-        SearchFilterType.PLAYLISTS
-    )
-
-    val imePadding = WindowInsets.ime.getBottom(localDensity).dp
+    val imePadding = with(localDensity) { WindowInsets.ime.getBottom(this).toDp() }
     val systemBarPaddingBottom = WindowInsets.systemBars.asPaddingValues().calculateBottomPadding() + 94.dp
 
     LazyColumn(
+        // Every new search starts at the top.
+        state = remember(searchQuery, currentFilter) { LazyListState() },
         modifier = Modifier
             .fillMaxSize()
             .clip(
@@ -1423,19 +1490,16 @@ fun SearchResultsList(
             bottom = if (imePadding <= 8.dp) (MiniPlayerHeight + systemBarPaddingBottom) else imePadding
         )
     ) {
-        sectionOrder.forEach { filterType ->
-            val itemsForSection = groupedResults[filterType] ?: emptyList()
-
+        if (isYouTubeUnreachable) {
+            item(key = "unreachable", contentType = "search_notice") { YouTubeUnreachableNotice(onRetry) }
+        }
+        sections.forEach { section ->
+            val itemsForSection = section.items
             if (itemsForSection.isNotEmpty()) {
-                item(key = "header_${filterType.name}") {
+                item(key = "header_${section.type.name}_${section.fromYouTube}", contentType = "search_header") {
                     SearchResultSectionHeader(
-                        title = when (filterType) {
-                            SearchFilterType.SONGS -> "Songs"
-                            SearchFilterType.ALBUMS -> "Albums"
-                            SearchFilterType.ARTISTS -> "Artists"
-                            SearchFilterType.PLAYLISTS -> "Playlists"
-                            else -> "Results"
-                        }
+                        title = stringResource(section.titleRes),
+                        onSeeAll = if (section.hasMore) ({ onSeeAll(section.type) }) else null
                     )
                 }
 
@@ -1448,6 +1512,7 @@ fun SearchResultsList(
                             is SearchResultItem.AlbumItem -> "album_${item.album.id}"
                             is SearchResultItem.ArtistItem -> "artist_${item.artist.id}"
                             is SearchResultItem.PlaylistItem -> "playlist_${item.playlist.id}_${index}"
+                            is SearchResultItem.YouTubeItem -> "youtube_${item.collection.browseId}"
                         }
                     },
                     contentType = { index ->
@@ -1456,6 +1521,7 @@ fun SearchResultsList(
                             is SearchResultItem.AlbumItem -> "search_album"
                             is SearchResultItem.ArtistItem -> "search_artist"
                             is SearchResultItem.PlaylistItem -> "search_playlist"
+                            is SearchResultItem.YouTubeItem -> "search_youtube"
                         }
                     }
                 ) { index ->
@@ -1541,6 +1607,25 @@ fun SearchResultsList(
                                 )
                             }
 
+                            is SearchResultItem.YouTubeItem -> YouTubeCollectionRow(
+                                collection = item.collection,
+                                onOpen = {
+                                    onOpenCollection(item.collection)
+                                    onItemSelected()
+                                },
+                                onPlay = {
+                                    onItemSelected()
+                                    rowScope.launch {
+                                        val songs = playerViewModel.songsOf(item.collection)
+                                        if (songs.isEmpty()) {
+                                            playerViewModel.sendToast(couldNotLoad)
+                                        } else {
+                                            playerViewModel.showAndPlaySong(songs.first(), songs, item.collection.title)
+                                        }
+                                    }
+                                }
+                            )
+
                             is SearchResultItem.PlaylistItem -> {
                                 val playlistSongs by remember(item.playlist.songIds, playerViewModel) {
                                     playerViewModel.observeSongs(item.playlist.songIds)
@@ -1590,8 +1675,28 @@ fun SearchResultsList(
                 }
             }
         }
+        if (isLoadingMore) {
+            item(key = "loading_more", contentType = "search_notice") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LoadingIndicator(Modifier.size(32.dp))
+                    Text(stringResource(R.string.search_youtube_loading), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
     }
 }
+
+private val SearchSection.titleRes: Int
+    get() = when (type) {
+        SearchFilterType.ALBUMS -> if (fromYouTube) R.string.search_header_youtube_albums else R.string.library_tab_albums
+        SearchFilterType.ARTISTS -> if (fromYouTube) R.string.search_header_youtube_artists else R.string.library_tab_artists
+        SearchFilterType.PLAYLISTS -> if (fromYouTube) R.string.search_header_youtube_playlists else R.string.library_tab_playlists
+        else -> if (fromYouTube) R.string.search_header_youtube_songs else R.string.library_tab_songs
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

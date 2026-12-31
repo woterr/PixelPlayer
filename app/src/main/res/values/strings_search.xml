@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_header_youtube_songs">Songs on YouTube Music</string>
+    <string name="search_header_youtube_albums">Albums on YouTube Music</string>
+    <string name="search_header_youtube_artists">Artists on YouTube Music</string>
+    <string name="search_header_youtube_playlists">Playlists on YouTube Music</string>
+    <string name="search_see_all">See all</string>
+    <string name="search_youtube_loading">Searching YouTube Music…</string>
+    <string name="search_youtube_unreachable">Couldn\'t reach YouTube Music. Showing your library only.</string>
+    <string name="search_try_again">Try again</string>
+    <string name="search_collection_empty">Couldn\'t load these songs</string>
+    <string name="search_cd_play_named">Play %1$s</string>
+</resources>

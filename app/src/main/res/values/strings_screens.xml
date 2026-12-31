@@ -211,6 +211,10 @@
     <string name="genre_sort_title_option">Title</string>
     <string name="genre_cd_generic_artist">Generic artist</string>
     <string name="genre_shuffle_label">%1$s Shuffle</string>
+    <string name="genre_youtube_title">From YouTube Music</string>
+    <string name="genre_youtube_subtitle">More songs for this genre</string>
+    <string name="genre_youtube_refresh">Refresh YouTube Music suggestions</string>
+    <string name="genre_youtube_loading">Finding more songs on YouTube Music…</string>
 
     <!-- QuickFillScreen -->
     <string name="quick_fill_select_songs">Select Songs</string>

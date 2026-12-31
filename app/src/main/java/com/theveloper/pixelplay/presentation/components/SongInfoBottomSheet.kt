@@ -387,6 +387,7 @@ fun SongInfoBottomSheet(
         ).coerceAtLeast(280.dp)
 
     var heightAnimationEnabled by remember { mutableStateOf(false) }
+    var showShareSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         withFrameNanos { }
@@ -517,31 +518,11 @@ fun SongInfoBottomSheet(
                                             isFavorite = isFavorite,
                                             onPlaySong = onPlaySong,
                                             onToggleFavorite = onToggleFavorite,
-                                            onShareClick = {
-                                                try {
-                                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                                        type = "audio/*"
-                                                        putExtra(Intent.EXTRA_STREAM, song.contentUriString.toUri())
-                                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                    }
-                                                    context.startActivity(
-                                                        Intent.createChooser(
-                                                            shareIntent,
-                                                            shareChooserTitle
-                                                        )
-                                                    )
-                                                } catch (e: Exception) {
-                                                    Toast.makeText(
-                                                        context,
-                                                        errorShareSongFormat.format(e.localizedMessage ?: ""),
-                                                        Toast.LENGTH_LONG
-                                                    ).show()
-                                                }
-                                            },
+                                            onShareClick = { showShareSheet = true },
                                             playButtonShape = playButtonShape,
                                             evenCornerRadiusElems = evenCornerRadiusElems,
                                             showFavorite = !isYouTubeSong,
-                                            showShare = !isYouTubeSong
+                                            showShare = true
                                         )
 
                                         Row2Actions(
@@ -834,6 +815,13 @@ fun SongInfoBottomSheet(
                 toneConfirmationTarget = null
                 setCurrentSongAsTone(target)
             }
+        )
+    }
+
+    if (showShareSheet) {
+        com.theveloper.pixelplay.presentation.components.jam.SongShareSheet(
+            song = song,
+            onDismiss = { showShareSheet = false },
         )
     }
 }

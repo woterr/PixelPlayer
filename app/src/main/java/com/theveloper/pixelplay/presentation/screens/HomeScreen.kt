@@ -1,5 +1,8 @@
 package com.theveloper.pixelplay.presentation.screens
 
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material.icons.rounded.Casino
 import com.theveloper.pixelplay.presentation.navigation.navigateSafely
 import com.theveloper.pixelplay.presentation.navigation.navigateSafelyReplacing
 
@@ -85,9 +88,8 @@ import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.preferences.CollagePattern
 import com.theveloper.pixelplay.presentation.components.AlbumArtCollage
-import com.theveloper.pixelplay.presentation.components.BetaInfoBottomSheet
 import com.theveloper.pixelplay.presentation.components.Beta05CleanInstallDisclaimerDialog
-import com.theveloper.pixelplay.presentation.components.ChangelogBottomSheet
+import com.theveloper.pixelplay.presentation.components.GeminiVoiceSheet
 import com.theveloper.pixelplay.presentation.netease.dashboard.NeteaseDashboardViewModel
 import com.theveloper.pixelplay.presentation.jellyfin.dashboard.JellyfinDashboardViewModel
 import com.theveloper.pixelplay.presentation.navidrome.dashboard.NavidromeDashboardViewModel
@@ -107,11 +109,13 @@ import com.theveloper.pixelplay.presentation.model.collectRecentlyPlayedSongIds
 import com.theveloper.pixelplay.presentation.model.mapRecentlyPlayedSongs
 import com.theveloper.pixelplay.presentation.components.subcomps.PlayingEqIcon
 import com.theveloper.pixelplay.presentation.navigation.Screen
-import com.theveloper.pixelplay.presentation.components.StreamingProviderSheet
 import com.theveloper.pixelplay.presentation.telegram.auth.TelegramLoginActivity
 import com.theveloper.pixelplay.presentation.viewmodel.PlayerViewModel
+import com.theveloper.pixelplay.presentation.viewmodel.GeminiVoiceUiState
+import com.theveloper.pixelplay.presentation.viewmodel.GeminiVoiceViewModel
 import com.theveloper.pixelplay.presentation.viewmodel.SettingsViewModel
 import com.theveloper.pixelplay.presentation.viewmodel.StatsViewModel
+import com.theveloper.pixelplay.presentation.voice.VoiceCommandRunner
 import com.theveloper.pixelplay.ui.theme.ExpTitleTypography
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -150,6 +154,7 @@ fun HomeScreen(
     val curatedYourMixSongs by playerViewModel.yourMixSongs.collectAsStateWithLifecycle()
     val homeMixPreviewSongs by playerViewModel.homeMixPreviewSongs.collectAsStateWithLifecycle()
     val discoverSongs by playerViewModel.discoverSongs.collectAsStateWithLifecycle()
+    val isDiscoverRefreshing by playerViewModel.isDiscoverRefreshing.collectAsStateWithLifecycle()
     val playbackHistory by playerViewModel.playbackHistory.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -261,12 +266,11 @@ fun HomeScreen(
     val bottomGradientHeight = resolveMainScreenBottomGradientHeight(navBarCompactMode)
 
     var showOptionsBottomSheet by remember { mutableStateOf(false) }
-    var showChangelogBottomSheet by remember { mutableStateOf(false) }
-    var showBetaInfoBottomSheet by remember { mutableStateOf(false) }
-    var showStreamingProviderSheet by remember { mutableStateOf(false) }
+    var showGeminiVoiceSheet by remember { mutableStateOf(false) }
+    val geminiVoiceViewModel: GeminiVoiceViewModel = hiltViewModel()
+    val geminiVoiceState by geminiVoiceViewModel.uiState.collectAsStateWithLifecycle()
     var cleanInstallDisclaimerDismissedThisSession by rememberSaveable { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState()
-    val betaSheetState = rememberModalBottomSheetState()
     val scope = rememberCoroutineScope()
     LocalContext.current
 
@@ -319,6 +323,23 @@ fun HomeScreen(
         settingsUiState.beta05CleanInstallDisclaimerDismissed == false &&
             !cleanInstallDisclaimerDismissedThisSession
 
+    // Gemini voice: execute the tool calls the assistant produced as soon as
+    // they land, then report the outcome back so the sheet can show it.
+    val voiceRunner = remember(playerViewModel, geminiVoiceViewModel) {
+        VoiceCommandRunner(playerViewModel, geminiVoiceViewModel, geminiVoiceViewModel)
+    }
+    LaunchedEffect(geminiVoiceState) {
+        val ready = geminiVoiceState as? GeminiVoiceUiState.Ready ?: return@LaunchedEffect
+        val message = voiceRunner.run(ready.commands)
+        geminiVoiceViewModel.onCommandsExecuted(ready.transcript, message)
+    }
+    if (showGeminiVoiceSheet) {
+        GeminiVoiceSheet(
+            onDismissRequest = { showGeminiVoiceSheet = false },
+            viewModel = geminiVoiceViewModel
+        )
+    }
+
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
@@ -326,17 +347,11 @@ fun HomeScreen(
             modifier = Modifier.fillMaxSize(),
             topBar = {
                 HomeGradientTopBar(
+                    onGeminiClick = {
+                        showGeminiVoiceSheet = true
+                    },
                     onNavigationIconClick = {
                         navController.navigateSafely(Screen.Settings.route)
-                    },
-                    onMoreOptionsClick = {
-                        showChangelogBottomSheet = true
-                    },
-                    onBetaClick = {
-                        showBetaInfoBottomSheet = true
-                    },
-                    onTelegramClick = {
-                         showStreamingProviderSheet = true
                     },
                     onMenuClick = {
                         // onOpenSidebar() // Disabled
@@ -382,6 +397,7 @@ fun HomeScreen(
                         YourMixHeader(
                             song = yourMixSong,
                             isShuffleEnabled = isShuffleEnabled,
+                            onSpin = { navController.navigateSafely(Screen.Spin.route) },
                             onPlayShuffled = {
                                 if (usesFallbackHomeMix) {
                                     playerViewModel.shuffleAllSongs(queueName = "Your Mix")
@@ -434,6 +450,22 @@ fun HomeScreen(
                     }
                 }
 
+                // Discover — YouTube Music recommendations shelf
+                if (discoverSongs.size >= DiscoverSectionMinSongsToShow) {
+                    item(
+                        key = "discover_section",
+                        contentType = "discover_section"
+                    ) {
+                        DiscoverSection(
+                            songs = discoverSongs,
+                            playerViewModel = playerViewModel,
+                            currentSongId = currentSong?.id,
+                            isRefreshing = isDiscoverRefreshing,
+                            onRefresh = { playerViewModel.refreshDiscoverSongs(forceRefresh = true) }
+                        )
+                    }
+                }
+
                 // Daily Mix
                 if (dailyMixSongs.isNotEmpty()) {
                     item(
@@ -463,20 +495,6 @@ fun HomeScreen(
                                 }
                             },
                             playerViewModel = playerViewModel
-                        )
-                    }
-                }
-
-                // Discover — YouTube Music recommendations shelf
-                if (discoverSongs.size >= DiscoverSectionMinSongsToShow) {
-                    item(
-                        key = "discover_section",
-                        contentType = "discover_section"
-                    ) {
-                        DiscoverSection(
-                            songs = discoverSongs,
-                            playerViewModel = playerViewModel,
-                            currentSongId = currentSong?.id
                         )
                     }
                 }
@@ -557,48 +575,6 @@ fun HomeScreen(
                 }
             )
         }
-    }
-    if (showChangelogBottomSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showChangelogBottomSheet = false },
-            sheetState = sheetState
-        ) {
-            ChangelogBottomSheet()
-        }
-    }
-    if (showBetaInfoBottomSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showBetaInfoBottomSheet = false },
-            sheetState = betaSheetState,
-            //contentWindowInsets = { WindowInsets.statusBars.only(WindowInsets.statusBars) }
-        ) {
-            BetaInfoBottomSheet()
-        }
-    }
-    if (showStreamingProviderSheet) {
-        val isNeteaseLoggedIn by neteaseViewModel.isLoggedIn.collectAsStateWithLifecycle()
-        val isQqMusicLoggedIn by qqMusicViewModel.isLoggedIn.collectAsStateWithLifecycle()
-        val isNavidromeLoggedIn by navidromeViewModel.isLoggedIn.collectAsStateWithLifecycle()
-        val isJellyfinLoggedIn by jellyfinViewModel.isLoggedIn.collectAsStateWithLifecycle()
-        StreamingProviderSheet(
-            onDismissRequest = { showStreamingProviderSheet = false },
-            isNeteaseLoggedIn = isNeteaseLoggedIn,
-            onNavigateToNeteaseDashboard = {
-                navController.navigateSafely(Screen.NeteaseDashboard.route)
-            },
-            isQqMusicLoggedIn = isQqMusicLoggedIn,
-            onNavigateToQqMusicDashboard = {
-                navController.navigateSafely(Screen.QqMusicDashboard.route)
-            },
-            isNavidromeLoggedIn = isNavidromeLoggedIn,
-            onNavigateToNavidromeDashboard = {
-                navController.navigateSafely(Screen.NavidromeDashboard.route)
-            },
-            isJellyfinLoggedIn = isJellyfinLoggedIn,
-            onNavigateToJellyfinDashboard = {
-                navController.navigateSafely(Screen.JellyfinDashboard.route)
-            }
-        )
     }
     if (shouldShowCleanInstallDisclaimer) {
         Beta05CleanInstallDisclaimerDialog(
@@ -720,6 +696,7 @@ private fun YourMixEmptyPlaceholder(
 fun YourMixHeader(
     song: String,
     isShuffleEnabled: Boolean = false,
+    onSpin: () -> Unit = {},
     onPlayShuffled: () -> Unit
 ) {
     val buttonCorners = 68.dp
@@ -752,6 +729,22 @@ fun YourMixHeader(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                 modifier = Modifier.padding(start = 8.dp)
+            )
+        }
+        // Spin: let a drum of covers pick the song
+        FilledTonalIconButton(
+            onClick = onSpin,
+            shapes = IconButtonDefaults.shapes(),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                // Stacked over the shuffle button and centred on it, clear of the title.
+                .padding(end = 32.dp, bottom = 108.dp)
+                .size(56.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Casino,
+                contentDescription = stringResource(R.string.spin_open),
+                modifier = Modifier.size(28.dp)
             )
         }
         // Play Button - color changes based on shuffle state

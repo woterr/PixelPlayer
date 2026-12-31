@@ -53,6 +53,7 @@ import com.theveloper.pixelplay.presentation.screens.RecentlyPlayedScreen
 import com.theveloper.pixelplay.presentation.screens.AboutScreen
 import com.theveloper.pixelplay.presentation.screens.OpenSourceLicensesScreen
 import com.theveloper.pixelplay.presentation.screens.SearchScreen
+import com.theveloper.pixelplay.presentation.screens.SpinScreen
 import com.theveloper.pixelplay.presentation.screens.StatsScreen
 import com.theveloper.pixelplay.presentation.screens.SettingsScreen
 import com.theveloper.pixelplay.presentation.screens.SettingsCategoryScreen
@@ -305,6 +306,13 @@ fun AppNavigation(
                         playerViewModel = playerViewModel,
                         navController = navController
                     )
+                }
+            }
+            composable(
+                Screen.Spin.route,
+            ) {
+                ScreenWrapper(navController = navController, playerViewModel = playerViewModel, animatedVisibilityScope = this) {
+                    SpinScreen(playerViewModel = playerViewModel, onBack = { navController.popBackStack() })
                 }
             }
             composable(

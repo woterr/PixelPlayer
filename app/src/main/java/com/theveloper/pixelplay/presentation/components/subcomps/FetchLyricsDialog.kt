@@ -1,5 +1,8 @@
 package com.theveloper.pixelplay.presentation.components.subcomps
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,9 +55,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.repository.LyricsSearchResult
+import com.theveloper.pixelplay.data.lyrics.ml.LyricsSyncState
+import com.theveloper.pixelplay.presentation.viewmodel.FeatureFlagsViewModel
+import com.theveloper.pixelplay.presentation.viewmodel.LyricsPickerSettingsViewModel
+import com.theveloper.pixelplay.presentation.viewmodel.LyricsSyncViewModel
 import com.theveloper.pixelplay.presentation.viewmodel.LyricsSearchUiState
 import com.theveloper.pixelplay.utils.ProviderText
 import com.theveloper.pixelplay.utils.shapes.RoundedStarShape
@@ -67,11 +76,35 @@ fun FetchLyricsDialog(
     onPickResult: (LyricsSearchResult) -> Unit,
     onManualSearch: (String, String?) -> Unit,
     onDismiss: () -> Unit,
-    onImport: () -> Unit
+    onImport: () -> Unit,
+    onGenerated: () -> Unit = {},
+    settingsViewModel: LyricsPickerSettingsViewModel = hiltViewModel(),
+    lyricsSyncViewModel: LyricsSyncViewModel = hiltViewModel(),
+    featureFlagsViewModel: FeatureFlagsViewModel = hiltViewModel(),
 ) {
     if (uiState is LyricsSearchUiState.Success) return
 
-    var forcePickResults by rememberSaveable { mutableStateOf(false) }
+    val onDeviceSyncEnabled by featureFlagsViewModel.lyricsWordAlignment.collectAsStateWithLifecycle()
+    val syncState by lyricsSyncViewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(syncState) {
+        val done = syncState as? LyricsSyncState.Done ?: return@LaunchedEffect
+        if (done.songId == currentSong?.id) {
+            lyricsSyncViewModel.dismiss()
+            onGenerated()
+        }
+    }
+    LyricsModelDownloadDialog(
+        state = syncState,
+        onConfirm = lyricsSyncViewModel::confirmDownload,
+        onDismiss = lyricsSyncViewModel::dismiss,
+    )
+    val generateButton: @Composable () -> Unit = {
+        if (onDeviceSyncEnabled && currentSong != null) {
+            GenerateLyricsButton(syncState) { lyricsSyncViewModel.start(currentSong, null) }
+        }
+    }
+
+    val forcePickResults by settingsViewModel.forcePickResults.collectAsStateWithLifecycle()
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -86,17 +119,29 @@ fun FetchLyricsDialog(
             tonalElevation = 6.dp
         ) {
             Column(
-                modifier = Modifier.padding(24.dp),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                val sync = syncState
+                if (sync is LyricsSyncState.Working && sync.songId == currentSong?.id) {
+                    GenerateLyricsProgress(sync, onCancel = lyricsSyncViewModel::cancel, onHide = onDismiss)
+                    return@Column
+                }
+                if (sync is LyricsSyncState.Failed && sync.songId == currentSong?.id) {
+                    ErrorContent(message = stringResource(sync.messageRes), onDismiss = lyricsSyncViewModel::dismiss)
+                    return@Column
+                }
                 when (uiState) {
                     LyricsSearchUiState.Idle -> {
                         IdleContent(
                             currentSong = currentSong,
                             forcePickResults = forcePickResults,
-                            onToggleForcePickResults = { forcePickResults = it },
+                            onToggleForcePickResults = settingsViewModel::setForcePickResults,
                             onSearch = { onConfirm(forcePickResults) },
                             onImport = onImport,
+                            generateButton = generateButton,
                             onCancel = onDismiss
                         )
                     }
@@ -128,6 +173,10 @@ fun FetchLyricsDialog(
                         )
                     }
                 }
+                if (uiState !is LyricsSearchUiState.Idle && uiState !is LyricsSearchUiState.Loading) {
+                    Spacer(Modifier.height(12.dp))
+                    generateButton()
+                }
             }
         }
     }
@@ -144,6 +193,7 @@ private fun IdleContent(
     onToggleForcePickResults: (Boolean) -> Unit,
     onSearch: () -> Unit,
     onImport: () -> Unit,
+    generateButton: @Composable () -> Unit,
     onCancel: () -> Unit
 ) {
     // Icono Decorativo Grande
@@ -271,6 +321,8 @@ private fun IdleContent(
             Spacer(modifier = Modifier.width(8.dp))
             Text(stringResource(R.string.common_import))
         }
+
+        generateButton()
 
         // Botón Cancelar (Reemplaza a la X)
         TextButton(

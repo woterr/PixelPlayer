@@ -123,6 +123,7 @@ class UserPreferencesRepository @Inject constructor(
         val NAV_BAR_STYLE = stringPreferencesKey("nav_bar_style")
         val NAV_BAR_COMPACT_MODE = booleanPreferencesKey("nav_bar_compact_mode")
         val CAROUSEL_STYLE = stringPreferencesKey("carousel_style")
+        val PLAYER_STYLE = stringPreferencesKey("player_style")
         val LIBRARY_NAVIGATION_MODE = stringPreferencesKey("library_navigation_mode")
         val LAUNCH_TAB = stringPreferencesKey("launch_tab")
 
@@ -206,6 +207,7 @@ class UserPreferencesRepository @Inject constructor(
         // Lyrics
         val LYRICS_SYNC_OFFSETS = stringPreferencesKey("lyrics_sync_offsets_json")
         val LYRICS_SOURCE_PREFERENCE = stringPreferencesKey("lyrics_source_preference")
+        val LYRICS_FORCE_PICK_RESULTS = booleanPreferencesKey("lyrics_force_pick_results")
         val AUTO_SCAN_LRC_FILES = booleanPreferencesKey("auto_scan_lrc_files")
 
         // Developer options
@@ -992,6 +994,13 @@ suspend fun markDirectoryRulesVersionApplied(version: Int) {
         dataStore.edit { it[PreferencesKeys.CAROUSEL_STYLE] = style }
     }
 
+    val playerStyleFlow: Flow<PlayerStyle> =
+        pref { PlayerStyle.fromStorageKey(it[PreferencesKeys.PLAYER_STYLE]) }
+
+    suspend fun setPlayerStyle(style: PlayerStyle) {
+        dataStore.edit { it[PreferencesKeys.PLAYER_STYLE] = style.storageKey }
+    }
+
     val launchTabFlow: Flow<String> =
         pref { it[PreferencesKeys.LAUNCH_TAB] ?: LaunchTab.HOME }
 
@@ -1090,6 +1099,18 @@ suspend fun markDirectoryRulesVersionApplied(version: Int) {
 
     suspend fun setLyricsSourcePreference(preference: LyricsSourcePreference) {
         dataStore.edit { it[PreferencesKeys.LYRICS_SOURCE_PREFERENCE] = preference.name }
+    }
+
+    /**
+     * When enabled, every lyrics search opens the provider picker instead of
+     * silently applying the first match. Applies to every song and survives
+     * restarts.
+     */
+    val lyricsForcePickResultsFlow: Flow<Boolean> =
+        pref { it[PreferencesKeys.LYRICS_FORCE_PICK_RESULTS] ?: false }
+
+    suspend fun setLyricsForcePickResults(enabled: Boolean) {
+        dataStore.edit { it[PreferencesKeys.LYRICS_FORCE_PICK_RESULTS] = enabled }
     }
 
     val autoScanLrcFilesFlow: Flow<Boolean> =

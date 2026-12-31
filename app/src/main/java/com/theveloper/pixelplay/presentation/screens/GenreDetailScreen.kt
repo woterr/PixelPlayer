@@ -390,6 +390,49 @@ fun GenreDetailScreen(
                         }
                     }
                 }
+
+                // YouTube Music additions — the local library first, then
+                // streamable tracks the device does not have yet.
+                if (uiState.isLoadingYouTubeSongs || uiState.youTubeSongs.isNotEmpty()) {
+                    item(
+                        key = "genre_youtube_header",
+                        contentType = "genre_youtube_header"
+                    ) {
+                        GenreYouTubeSectionHeader(
+                            isLoading = uiState.isLoadingYouTubeSongs,
+                            onRefresh = viewModel::refreshYouTubeSongs
+                        )
+                    }
+                    items(
+                        items = uiState.youTubeSongs,
+                        key = { "genre_youtube_${it.id}" },
+                        contentType = { "genre_youtube_song" }
+                    ) { song ->
+                        val isCurrent = stablePlayerState.currentSong?.id == song.id
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp)
+                        ) {
+                            EnhancedSongListItem(
+                                song = song,
+                                isPlaying = isCurrent && stablePlayerState.isPlaying,
+                                isCurrentSong = isCurrent,
+                                showAlbumArt = true,
+                                showMoreOptionsButton = false,
+                                customShape = RoundedCornerShape(12.dp),
+                                onMoreOptionsClick = {},
+                                onClick = {
+                                    playerViewModel.showAndPlaySong(
+                                        song,
+                                        uiState.youTubeSongs,
+                                        genreDisplayName
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
             }
 
             // Only show scrollbar when the top bar is mostly collapsed to avoid visual conflict
@@ -837,6 +880,52 @@ fun GenreCollapsibleTopBar(
 // --- Section Extensions ---
 
 // --- Item Composables for Flattened List ---
+
+@Composable
+private fun GenreYouTubeSectionHeader(
+    isLoading: Boolean,
+    onRefresh: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 8.dp, end = 4.dp, top = 24.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.genre_youtube_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = if (isLoading) {
+                    stringResource(R.string.genre_youtube_loading)
+                } else {
+                    stringResource(R.string.genre_youtube_subtitle)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (isLoading) {
+            CircularProgressIndicator(
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .size(20.dp),
+                strokeWidth = 2.dp
+            )
+        } else {
+            IconButton(onClick = onRefresh) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = stringResource(R.string.genre_youtube_refresh),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
 
 @Composable
 fun GenreArtistHeader(

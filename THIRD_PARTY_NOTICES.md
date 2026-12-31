@@ -73,3 +73,18 @@ The following contributor names were generated from the Git history through `cee
 - jair1c
 - ori
 - Неважно
+
+## Koda
+
+The Editorial, Gesture, Canvas, Bento, Sticker, Morph, Dial and Hero player styles and the
+Spin screen are adapted from [Koda](https://github.com/Ivorisnoob/Koda) by Ivorisnoob,
+licensed under the GNU General Public License v3.0.
+
+## On-device lyrics
+
+Letter timing uses [Omnilingual ASR](https://github.com/facebookresearch/omnilingual-asr) CTC 300M
+by Meta, licensed under the Apache License 2.0, in the ONNX export by OpenVoiceOS.
+Written lyrics use [Whisper](https://github.com/openai/whisper) small by OpenAI, licensed under the
+MIT License, in the ONNX export by onnx-community. Both are downloaded on first use.
+They run on [ONNX Runtime](https://github.com/microsoft/onnxruntime) by Microsoft, licensed under
+the MIT License.

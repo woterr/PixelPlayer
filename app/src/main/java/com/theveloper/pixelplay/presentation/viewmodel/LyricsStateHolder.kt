@@ -317,6 +317,45 @@ class LyricsStateHolder @Inject constructor(
     }
 
     /**
+     * Persist word-level timings produced by the on-device alignment pass and
+     * push the updated lyrics through the same path as an imported file.
+     */
+    fun applyAlignedLyrics(currentSong: Song, aligned: Lyrics) {
+        scope?.launch {
+            val raw = com.theveloper.pixelplay.data.jam.JamLyricsCodec.encode(aligned)
+            currentSong.id.toLongOrNull()?.let { songId ->
+                musicRepository.updateLyrics(songId, raw)
+            }
+            val refreshedAlbumArtUri = persistLyricsToFileMetadataIfPossible(currentSong, raw)
+            val updatedSong = currentSong.withPersistedLyrics(raw, refreshedAlbumArtUri)
+            _songUpdates.emit(updatedSong to aligned)
+            _messageEvents.emit("Word timing generated")
+        }
+    }
+
+    /**
+     * Show lyrics that were timed on the device and are already in the database.
+     * @param writeToFile also store them, word by word, in the tags of the audio file.
+     */
+    fun showSyncedLyrics(song: Song, lyrics: Lyrics, writeToFile: Boolean) {
+        scope?.launch {
+            val raw = com.theveloper.pixelplay.data.jam.JamLyricsCodec.encode(lyrics)
+            val refreshedAlbumArtUri = if (writeToFile) persistLyricsToFileMetadataIfPossible(song, raw) else null
+            _songUpdates.emit(song.withPersistedLyrics(raw, refreshedAlbumArtUri) to lyrics)
+        }
+    }
+
+    /**
+     * Apply lyrics received from a Jam room without writing them into the local
+     * database or audio tags. The next normal lyrics load decides what to keep.
+     */
+    fun applyExternalLyrics(currentSong: Song, lyrics: Lyrics) {
+        scope?.launch {
+            _songUpdates.emit(currentSong to lyrics)
+        }
+    }
+
+    /**
      * Import from file.
      */
     fun importLyricsFromFile(songId: Long, validatedImport: ValidatedLyricsImport, currentSong: Song?) {

@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.combine
 private val SONG_SEARCH_QUERY_TOKEN_REGEX = Regex("""[\p{L}\p{N}]+""")
 private const val EMPTY_SONG_SEARCH_MATCH_QUERY = "pixelplayemptyquery*"
 
+// Words are joined by a space, which means "all of them" to FTS. Android's SQLite is built
+// without the enhanced query syntax, so a written AND would be searched for as a word.
 private fun buildSongTitleSearchMatchQuery(query: String): String {
     val tokens = SONG_SEARCH_QUERY_TOKEN_REGEX
         .findAll(query)
@@ -25,7 +27,7 @@ private fun buildSongTitleSearchMatchQuery(query: String): String {
 
     if (tokens.isEmpty()) return EMPTY_SONG_SEARCH_MATCH_QUERY
 
-    return tokens.joinToString(separator = " AND ") { "title:${it}*" }
+    return tokens.joinToString(separator = " ") { "title:${it}*" }
 }
 
 private fun buildSongSearchMatchQuery(query: String): String {
@@ -38,7 +40,7 @@ private fun buildSongSearchMatchQuery(query: String): String {
 
     if (tokens.isEmpty()) return EMPTY_SONG_SEARCH_MATCH_QUERY
 
-    return tokens.joinToString(separator = " AND ") { "${it}*" }
+    return tokens.joinToString(separator = " ") { "${it}*" }
 }
 
 private const val SONG_DETAIL_PROJECTION = """
@@ -518,6 +520,25 @@ interface MusicDao {
             seen.values.toList()
         }
     }
+
+    /**
+     * Songs that may match, for SearchMatcher to judge. LIKE and REPLACE only understand
+     * ASCII, so every row with other characters is passed on as well.
+     */
+    @Query("""
+        SELECT id, title, artist_name, album_name FROM songs
+        WHERE (:applyDirectoryFilter = 0 OR id < 0 OR parent_directory_path IN (:allowedParentDirs))
+        AND (
+            REPLACE(REPLACE(REPLACE(REPLACE(title || ' ' || artist_name || ' ' || album_name, '''', ''), '.', ''), '-', ''), '/', '') LIKE '%' || :token || '%'
+            OR (title || artist_name || album_name) GLOB '*[^ -~]*'
+        )
+        ORDER BY title COLLATE NOCASE ASC
+    """)
+    fun getSongSearchCandidates(
+        token: String,
+        allowedParentDirs: List<String>,
+        applyDirectoryFilter: Boolean
+    ): Flow<List<SongSearchCandidate>>
 
     @Query("SELECT COUNT(*) FROM songs")
     fun getSongCount(): Flow<Int>
@@ -1359,7 +1380,10 @@ interface MusicDao {
         FROM songs
         INNER JOIN albums ON albums.id = songs.album_id
         WHERE (:applyDirectoryFilter = 0 OR songs.id < 0 OR songs.parent_directory_path IN (:allowedParentDirs))
-        AND (albums.title LIKE '%' || :query || '%' OR albums.artist_name LIKE '%' || :query || '%')
+        AND (
+            REPLACE(REPLACE(REPLACE(REPLACE(albums.title || ' ' || albums.artist_name, '''', ''), '.', ''), '-', ''), '/', '') LIKE '%' || :query || '%'
+            OR (albums.title || albums.artist_name) GLOB '*[^ -~]*'
+        )
         GROUP BY
             albums.id,
             albums.title,
@@ -1502,7 +1526,10 @@ interface MusicDao {
         INNER JOIN song_artist_cross_ref ON song_artist_cross_ref.song_id = songs.id
         INNER JOIN artists ON artists.id = song_artist_cross_ref.artist_id
         WHERE (:applyDirectoryFilter = 0 OR songs.id < 0 OR songs.parent_directory_path IN (:allowedParentDirs))
-        AND artists.name LIKE '%' || :query || '%'
+        AND (
+            REPLACE(REPLACE(REPLACE(REPLACE(artists.name, '''', ''), '.', ''), '-', ''), '/', '') LIKE '%' || :query || '%'
+            OR artists.name GLOB '*[^ -~]*'
+        )
         GROUP BY artists.id
         ORDER BY artists.name ASC
     """)
