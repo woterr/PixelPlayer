@@ -36,6 +36,15 @@ class NdefTagTest {
     }
 
     @Test
+    fun `a phone that asks for Google's exchange first can still read the link`() {
+        val tag = NdefTag(byteArrayOf(1, 2, 3))
+        assertThat(tag.send("00A4040006A0000004760900")).isEqualTo("6A82")
+        assertThat(tag.send(open)).isEqualTo("9000")
+        assertThat(tag.send(selectContent)).isEqualTo("9000")
+        assertThat(tag.send("00B0000005")).isEqualTo("00030102039000")
+    }
+
+    @Test
     fun `other applications, files and commands are refused`() {
         val tag = NdefTag(byteArrayOf(1, 2, 3))
         assertThat(tag.send(selectContent)).isEqualTo("6A82")

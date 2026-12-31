@@ -2,6 +2,7 @@ package com.theveloper.pixelplay.data.links
 
 import android.app.Activity
 import android.content.ComponentName
+import android.content.Context
 import android.content.pm.PackageManager
 import android.nfc.NdefMessage
 import android.nfc.NdefRecord
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import timber.log.Timber
 
 /** Lets this phone be read like an NFC tag, so holding another phone against it opens a link there. */
 class TapToShare(private val activity: Activity) {
@@ -31,7 +33,14 @@ class TapToShare(private val activity: Activity) {
         nfcCalls.execute {
             // Stopped again before its turn came.
             if (offered !== message) return@execute
-            runCatching { CardEmulation.getInstance(nfc).setPreferredService(activity, service) }
+            runCatching {
+                val cards = CardEmulation.getInstance(nfc)
+                // Before looking for a tag, Google's phones ask for Google's own exchange. Play
+                // services would answer, take over the screen, and the link would never be read.
+                // While this one is shared the question comes here, and NdefTag declines it.
+                cards.registerAidsForService(service, CardEmulation.CATEGORY_OTHER, listOf(TAG_ID, GOOGLE_EXCHANGE_ID))
+                cards.setPreferredService(activity, service)
+            }.onFailure { Timber.w(it, "Could not offer the link to other phones") }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                 // Otherwise this phone may read the other one instead of being read.
                 runCatching {
@@ -46,6 +55,7 @@ class TapToShare(private val activity: Activity) {
         val nfc = adapter ?: return
         nfcCalls.execute {
             runCatching { CardEmulation.getInstance(nfc).unsetPreferredService(activity) }
+            giveBackExchange(nfc, service)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                 runCatching { nfc.resetDiscoveryTechnology(activity) }
             }
@@ -53,6 +63,25 @@ class TapToShare(private val activity: Activity) {
     }
 
     companion object {
+        private const val TAG_ID = "D2760000850101"
+        private const val GOOGLE_EXCHANGE_ID = "A00000047609"
+
+        /** Android remembers the ids beyond the end of the app, so one that was killed while sharing cleans up here. */
+        fun cleanUp(context: Context) {
+            val app = context.applicationContext
+            nfcCalls.execute {
+                if (offered != null) return@execute
+                if (!app.packageManager.hasSystemFeature(PackageManager.FEATURE_NFC_HOST_CARD_EMULATION)) return@execute
+                val nfc = NfcAdapter.getDefaultAdapter(app) ?: return@execute
+                giveBackExchange(nfc, ComponentName(app, TapToShareService::class.java))
+            }
+        }
+
+        /** Leaves the service with only the tag id from its XML file. */
+        private fun giveBackExchange(nfc: NfcAdapter, service: ComponentName) {
+            runCatching { CardEmulation.getInstance(nfc).removeAidsForService(service, CardEmulation.CATEGORY_OTHER) }
+        }
+
         /** Null while nothing is shared, and other phones then find nothing here. */
         @Volatile
         internal var offered: ByteArray? = null
