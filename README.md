@@ -51,6 +51,8 @@
 - **Queue Management** - Drag-and-drop reordering
 - **Shuffle & Repeat** - All playback modes supported
 - **Gapless Playback** - Seamless transitions between tracks
+- **Dock Mode** - Screensaver with album art and karaoke lyrics while charging
+- **Music Alarm** - Wake up to a playlist, with repeat days and snooze
 - **Custom Transitions** - Configure crossfades between songs
 
 ### 📚 Library Management
@@ -81,6 +83,10 @@
 ### 📲 Connectivity
 - **Chromecast** - Stream to your TV or smart speakers
 - **Android Auto** - Full Android Auto support for in-car playback (Soon)
+- **YouTube Music Sync** - Optional two-way sync of likes and playlists
+- **Playlist Import** - Your own Spotify playlists, or a CSV file from Exportify, TuneMyMusic or Soundiiz
+- **Links, QR and NFC** - Open songs, albums, artists and playlists from YouTube links, QR codes and NFC tags
+- **Bluetooth Automation** - Start a playlist with its own equalizer preset when the car or earbuds connect
 - **Widgets** - Home screen control with Glance widgets
 
 ### ⚙️ Advanced Features

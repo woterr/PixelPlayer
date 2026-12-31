@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Automation:** Settings → Automation starts the last queue, liked songs or a playlist when a chosen Bluetooth device connects, with its own equalizer preset; a music alarm with repeat days, fade-in and snooze; and Wi-Fi downloads of liked songs and chosen playlists. Downloaded songs play from the phone.
+- **Tap to share:** With a share sheet open, hold another phone against this one to open the song, album, artist or playlist there.
+- **Dock mode:** A screensaver with the cover, controls and karaoke lyrics for charging stands and docked tablets.
+- **YouTube Music sync:** Optional two-way sync of likes and playlists with the connected account, and plays added to its history.
+- **Playlist import:** From a Spotify account (own playlists, with your own client ID) or a CSV file from Exportify, TuneMyMusic or Soundiiz.
+- **Android Auto:** Search also finds YouTube Music songs, albums, artists and playlists, and "play …" requests from an assistant work.
+- **Monthly recap:** A picture with the month's top songs and artists to share, from the Stats screen.
+- **What's this song?** A button on Search that opens Google's sound search or Shazam.
 - **Player Styles (Koda port):** Editorial, Gesture, Canvas, Bento, Sticker, Morph, Dial and Hero next to the Classic player. Pick one in Settings → Now Playing, or by holding the cover in any of the new styles.
 - **Spin (Koda port):** A spinning cover drum, opened from the dice button on Home, that picks what plays next.
 - **Copy Link:** A player button that copies the song's YouTube Music link. Local files are matched by title, artist and length.
