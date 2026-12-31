@@ -3,6 +3,7 @@ package com.theveloper.pixelplay.presentation.components.player.styles
 import com.theveloper.pixelplay.presentation.components.LocalMaterialTheme
 import com.theveloper.pixelplay.ui.effects.rememberLikeBurst
 import com.theveloper.pixelplay.ui.effects.likeBurst
+import com.theveloper.pixelplay.ui.effects.onLongPress
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
@@ -548,7 +549,7 @@ internal fun HapticsButton(
         painter = painterResource(R.drawable.rounded_vibration_24),
         description = stringResource(R.string.extras_haptics_title),
         colors = ToggleColors(container, content, activeContainer, activeContent),
-        modifier = Modifier.size(44.dp),
+        modifier = Modifier.size(44.dp).onLongPress(stringResource(R.string.extras_haptic_adjust), actions.onHapticsSheet),
     )
 }
 

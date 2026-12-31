@@ -25,4 +25,6 @@
     <string name="extras_haptics_subtitle">The phone thumps with the kick and clicks with the snare, also with headphones. Uses more battery.</string>
     <string name="extras_haptics_unsupported">This phone cannot vibrate</string>
     <string name="extras_haptic_strength">Vibration strength</string>
+    <string name="extras_haptic_strength_text">This is the strength of the hardest beats. Softer ones follow the music and are weaker.</string>
+    <string name="extras_haptic_adjust">Adjust vibration strength</string>
 </resources>

@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.media3.common.Player
 import com.theveloper.pixelplay.R
+import com.theveloper.pixelplay.ui.effects.onLongPress
 import com.theveloper.pixelplay.utils.formatDuration
 
 private val TileShape = RoundedCornerShape(22.dp)
@@ -91,7 +92,7 @@ internal fun BentoPlayer(model: StyledPlayerModel, actions: StyledPlayerActions,
                 )
             }
             model.isHapticsOn?.let { on ->
-                ToggleTile(on, painterResource(R.drawable.rounded_vibration_24), stringResource(R.string.extras_haptics_title), tile, onTile, actions.onHaptics)
+                ToggleTile(on, painterResource(R.drawable.rounded_vibration_24), stringResource(R.string.extras_haptics_title), tile, onTile, Modifier.onLongPress(stringResource(R.string.extras_haptic_adjust), actions.onHapticsSheet), actions.onHaptics)
             }
             CastTile(model, actions, tile, onTile)
             IconTile(rememberVectorPainter(Icons.Rounded.Link), stringResource(R.string.player_action_copy_link), tile, onTile, actions.onCopyLink)
@@ -151,7 +152,7 @@ internal fun BentoPlayer(model: StyledPlayerModel, actions: StyledPlayerActions,
         Row(Modifier.fillMaxWidth().height(56.dp), horizontalArrangement = Arrangement.spacedBy(TileGap)) {
             ToggleTile(
                 model.isFavorite, painterResource(if (model.isFavorite) R.drawable.round_favorite_24 else R.drawable.rounded_favorite_24),
-                stringResource(R.string.player_action_favorite), tile, onTile, actions.onFavorite,
+                stringResource(R.string.player_action_favorite), tile, onTile, onClick = actions.onFavorite,
             )
             ToggleTile(
                 model.isShuffleEnabled, painterResource(R.drawable.rounded_shuffle_24),
@@ -160,7 +161,7 @@ internal fun BentoPlayer(model: StyledPlayerModel, actions: StyledPlayerActions,
             ToggleTile(
                 model.repeatMode != Player.REPEAT_MODE_OFF,
                 painterResource(if (model.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.rounded_repeat_one_24 else R.drawable.rounded_repeat_24),
-                stringResource(R.string.player_action_repeat), tile, onTile, actions.onRepeat,
+                stringResource(R.string.player_action_repeat), tile, onTile, onClick = actions.onRepeat,
             )
             IconTile(painterResource(R.drawable.rounded_share_24), stringResource(R.string.player_action_share), tile, onTile, actions.onShare)
             IconTile(rememberVectorPainter(Icons.Rounded.Lyrics), stringResource(R.string.player_action_lyrics), tile, onTile, actions.onLyrics)
@@ -189,6 +190,7 @@ private fun RowScope.Tile(
     description: String,
     weight: Float = 1f,
     checked: Boolean? = null,
+    modifier: Modifier = Modifier,
     body: @Composable () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -204,7 +206,7 @@ private fun RowScope.Tile(
         color = container,
         contentColor = content,
         interactionSource = interaction,
-        modifier = Modifier
+        modifier = modifier
             .weight(weight * grow)
             .fillMaxHeight()
             .semantics {
@@ -228,6 +230,7 @@ private fun RowScope.ToggleTile(
     description: String,
     container: Color,
     content: Color,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) = Tile(
     onClick,
@@ -235,6 +238,7 @@ private fun RowScope.ToggleTile(
     if (checked) MaterialTheme.colorScheme.onPrimary else content,
     description,
     checked = checked,
+    modifier = modifier,
 ) { Icon(painter, null, Modifier.size(22.dp)) }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

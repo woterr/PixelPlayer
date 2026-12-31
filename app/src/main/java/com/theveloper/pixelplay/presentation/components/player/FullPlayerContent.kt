@@ -3,6 +3,7 @@ package com.theveloper.pixelplay.presentation.components.player
 import com.theveloper.pixelplay.ui.effects.rememberLikeBurst
 import com.theveloper.pixelplay.ui.effects.rememberButtonSqueeze
 import com.theveloper.pixelplay.ui.effects.likeBurst
+import com.theveloper.pixelplay.ui.effects.onLongPress
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
@@ -260,6 +261,7 @@ fun FullPlayerContent(
     val playerContext = LocalContext.current
     val canVibrate = remember { BeatHaptics.isSupported(playerContext) }
     val hapticsOn = playbackExtras.musicHaptics.takeIf { canVibrate }
+    var showHapticsSheet by rememberSaveable { mutableStateOf(false) }
     val onHapticsToggle = { extrasViewModel.update { it.copy(musicHaptics = !it.musicHaptics) } }
     var showLyricsSheet by remember { mutableStateOf(false) }
     var showArtistPicker by rememberSaveable { mutableStateOf(false) }
@@ -592,7 +594,8 @@ fun FullPlayerContent(
             onFavoriteToggle = onFavoriteToggle,
             onShare = { showShareSheet = true },
             hapticsOn = hapticsOn,
-            onHapticsToggle = onHapticsToggle
+            onHapticsToggle = onHapticsToggle,
+            onHapticsSheet = { showHapticsSheet = true }
         )
     }
 
@@ -750,6 +753,7 @@ fun FullPlayerContent(
                     onCopyLink = { playerViewModel.copyShareLink(song) },
                     onShare = { showShareSheet = true },
                     onHaptics = onHapticsToggle,
+                    onHapticsSheet = { showHapticsSheet = true },
                     onPickStyle = { showStylePicker = true },
                 ),
                 positionProvider = currentPositionProvider,
@@ -1109,6 +1113,15 @@ fun FullPlayerContent(
         )
     }
 
+    if (showHapticsSheet) {
+        HapticsSheet(
+            on = playbackExtras.musicHaptics,
+            strength = playbackExtras.hapticStrength,
+            onChange = { on, strength -> extrasViewModel.update { it.copy(musicHaptics = on, hapticStrength = strength) } },
+            onDismiss = { showHapticsSheet = false },
+        )
+    }
+
     if (showShareSheet) {
         SongShareSheet(song = song, onDismiss = { showShareSheet = false })
     }
@@ -1267,7 +1280,8 @@ private fun FullPlayerControlsSection(
     onFavoriteToggle: () -> Unit,
     onShare: () -> Unit,
     hapticsOn: Boolean?,
-    onHapticsToggle: () -> Unit
+    onHapticsToggle: () -> Unit,
+    onHapticsSheet: () -> Unit
 ) {
     val motionScheme = MaterialTheme.motionScheme
     val controlSpatialSpec = remember(motionScheme) { motionScheme.fastSpatialSpec<Float>() }
@@ -1333,7 +1347,8 @@ private fun FullPlayerControlsSection(
                 onFavoriteToggle = onFavoriteToggle,
                 onShare = onShare,
                 hapticsOn = hapticsOn,
-                onHapticsToggle = onHapticsToggle
+                onHapticsToggle = onHapticsToggle,
+                onHapticsSheet = onHapticsSheet
             )
         }
     }
@@ -2697,7 +2712,8 @@ private fun BottomToggleRow(
     onFavoriteToggle: () -> Unit,
     onShare: () -> Unit,
     hapticsOn: Boolean?,
-    onHapticsToggle: () -> Unit
+    onHapticsToggle: () -> Unit,
+    onHapticsSheet: () -> Unit
 ) {
     val isFavorite = isFavoriteProvider()
     val burst = rememberLikeBurst(LocalMaterialTheme.current)
@@ -2804,7 +2820,7 @@ private fun BottomToggleRow(
             )
             if (hapticsOn != null) {
                 ToggleSegmentButton(
-                    modifier = button(4),
+                    modifier = button(4).onLongPress(stringResource(R.string.extras_haptic_adjust), onHapticsSheet),
                     active = hapticsOn,
                     activeColor = LocalMaterialTheme.current.primaryFixed,
                     activeCornerRadius = rowCorners,

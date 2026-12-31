@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.theveloper.pixelplay.R
 import com.theveloper.pixelplay.data.playback.PlaybackExtras
 import com.theveloper.pixelplay.data.playback.haptics.BeatHaptics
+import com.theveloper.pixelplay.presentation.components.player.hapticPercent
 import com.theveloper.pixelplay.presentation.viewmodel.PlaybackExtrasViewModel
 
 /** Autoplay, stream cache, speed, silence skipping, SponsorBlock and haptics. */
@@ -120,7 +121,7 @@ internal fun PlaybackExtrasSettings(viewModel: PlaybackExtrasViewModel = hiltVie
             enabled = hapticsSupported,
         )
         if (extras.musicHaptics && hapticsSupported) {
-            RateSlider(R.string.extras_haptic_strength, extras.hapticStrength, PlaybackExtras.HAPTIC_RANGE) { strength ->
+            RateSlider(R.string.extras_haptic_strength, extras.hapticStrength, PlaybackExtras.HAPTIC_RANGE, ::hapticPercent) { strength ->
                 viewModel.update { it.copy(hapticStrength = strength) }
             }
         }
@@ -133,6 +134,7 @@ private fun RateSlider(
     label: Int,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
+    text: (Float) -> String = { String.format(java.util.Locale.getDefault(), "%.2f×", it) },
     onChange: (Float) -> Unit,
 ) {
     var dragged by remember(value) { mutableFloatStateOf(value) }
@@ -143,7 +145,7 @@ private fun RateSlider(
         steps = ((range.endInclusive - range.start) / RATE_STEP).toInt() - 1,
         onValueChange = { dragged = Math.round(it / RATE_STEP) * RATE_STEP },
         onValueChangeFinished = { onChange(dragged) },
-        valueText = { String.format(java.util.Locale.getDefault(), "%.2f×", it) },
+        valueText = text,
     )
 }
 

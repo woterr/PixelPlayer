@@ -14,6 +14,7 @@ import androidx.annotation.RequiresApi
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.pow
 import timber.log.Timber
 
 /** Plays [Beat]s on the vibration motor at the moment they are heard. */
@@ -83,8 +84,8 @@ class BeatHaptics @Inject constructor(@ApplicationContext context: Context) {
         private val hasLevels = vibrator.hasAmplitudeControl()
 
         fun of(beat: Beat, strength: Float): VibrationEffect {
-            // Skin barely notices weak vibrations, so soft beats are lifted.
-            val power = ((0.35f + 0.65f * beat.strength) * strength).coerceIn(0.05f, 1f)
+            // Bent so that a soft beat is a light tap and only a hard one uses the whole motor.
+            val power = ((0.15f + 0.85f * beat.strength.pow(1.6f)) * strength).coerceIn(0.04f, 1f)
             return when (beat.kind) {
                 Beat.Kind.KICK -> kick(power, beat.lengthMs.coerceIn(20, 120))
                 Beat.Kind.SNARE -> snare(power * 0.75f)

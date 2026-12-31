@@ -64,6 +64,15 @@ class BeatDetectorTest {
     }
 
     @Test
+    fun `accents are clearly stronger, even when nearly as loud`() {
+        val found = beats(8) { t -> (if (t % 1.0 < 0.5) 0.6 else 0.48) * kick(t, 0.5) }.drop(4)
+        val (accents, others) = found.partition { it.timeUs % 1_000_000 < 250_000 || it.timeUs % 1_000_000 > 900_000 }
+        assertThat(accents.minOf { it.strength }).isGreaterThan(others.maxOf { it.strength } + 0.4f)
+        // All alike: none is made weak.
+        assertThat(beats(8) { t -> 0.6 * kick(t, 0.5) }.minOf { it.strength }).isGreaterThan(0.85f)
+    }
+
+    @Test
     fun `held notes and silence do not beat`() {
         assertThat(beats(5) { t -> 0.5 * tone(60.0, t) }.size).isAtMost(1)
         assertThat(beats(3) { 0.0 }).isEmpty()

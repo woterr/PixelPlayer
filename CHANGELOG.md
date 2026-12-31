@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Palette styles:** Rainbow, True Color, Close Match, Neutral, and Black & White.
 - **New settings are marked** with a dot until they have been seen.
 - **Automation:** Settings → Automation starts the last queue, liked songs or a playlist when a chosen Bluetooth device connects, with its own equalizer preset; a music alarm with repeat days, fade-in and snooze; and Wi-Fi downloads of liked songs and chosen playlists. Downloaded songs play from the phone.
-- **Music haptics:** A button in every player style lets the phone thump with the kick and click with the snare. Beats are found in the sound itself and timed to when they are heard, so it also works with headphones. Strength is in Settings.
+- **Music haptics:** A button in every player style lets the phone thump with the kick and click with the snare. Beats are found in the sound itself and timed to when they are heard, so it also works with headphones. Accents hit harder than soft beats. Hold the button to set the strength.
 - **Share from the player:** Every player style has a share button, and holding another phone against this one while the player is open plays the song there, without opening anything. The tap has a switch in Settings → Appearance → Effects and animations.
 - **Tap to share:** With a share sheet open, hold another phone against this one to open the song, album, artist or playlist there.
 - **Dock mode:** A screensaver for charging stands and docked tablets in five designs: Aurora, Poster, Turntable, Stage and Night clock. All take their colors from the cover and show karaoke lyrics. Pick one in Settings → Automation, or swipe while docked.

@@ -12,12 +12,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangedIgnoreConsumed
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import com.theveloper.pixelplay.data.preferences.DesignEffect
 import com.theveloper.pixelplay.ui.theme.AppDesign
 import kotlinx.coroutines.delay
@@ -35,6 +40,33 @@ private fun Modifier.onPressed(key: Any?, onChange: (Boolean) -> Unit): Modifier
             }
         } finally {
             onChange(false)
+        }
+    }
+}
+
+/** A long press on something that already has a click. The click does not follow it. */
+@Composable
+fun Modifier.onLongPress(label: String, action: () -> Unit): Modifier {
+    val current by rememberUpdatedState(action)
+    val feedback = LocalHapticFeedback.current
+    return semantics { onLongClick(label) { current(); true } }.pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val endedEarly = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed || (change.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+                }
+                true
+            }
+            if (endedEarly != null) return@awaitEachGesture
+            feedback.performHapticFeedback(HapticFeedbackType.LongPress)
+            current()
+            // Taken from the button, or it would count as a click when the finger lifts.
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                event.changes.forEach { it.consume() }
+            } while (event.changes.any { it.pressed })
         }
     }
 }

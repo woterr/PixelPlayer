@@ -31,7 +31,7 @@ data class PlaybackExtras(
         const val DEFAULT_CACHE_MB = 512
         val SPEED_RANGE = 0.5f..2f
         val PITCH_RANGE = 0.5f..2f
-        val HAPTIC_RANGE = 0.3f..1f
+        val HAPTIC_RANGE = 0.1f..1f
     }
 }
 

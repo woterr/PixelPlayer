@@ -77,6 +77,7 @@ internal data class StyledPlayerActions(
     val onCopyLink: () -> Unit,
     val onShare: () -> Unit,
     val onHaptics: () -> Unit,
+    val onHapticsSheet: () -> Unit,
     val onPickStyle: () -> Unit,
 )
 

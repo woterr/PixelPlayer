@@ -11,7 +11,7 @@ data class Beat(
     /** When it starts, in the time of the samples given to [BeatDetector.add]. */
     val timeUs: Long,
     val kind: Kind,
-    /** From 0 to 1, against the loudest of the last seconds. */
+    /** From 0 to 1: how hard it hits next to the beats before it. */
     val strength: Float,
     /** How long it stays loud. A long bass note is felt longer than a short kick. */
     val lengthMs: Int,
@@ -69,7 +69,10 @@ class BeatDetector(sampleRate: Int, private val onBeat: (Beat) -> Unit) {
         private val recent = FloatArray(4)
         private var last = 0f
         private var peak = 0f
+        private var longPeak = 0f
         private var usualRise = 0f
+        private val before = FloatArray(16)
+        private var beats = 0
         private var loudest = 0f
         private var isOpen = false
 
@@ -88,6 +91,7 @@ class BeatDetector(sampleRate: Int, private val onBeat: (Beat) -> Unit) {
             val level = (rms + last) / 2f
             last = rms
             peak = max(level, peak * PEAK_DECAY)
+            longPeak = max(level, longPeak * LONG_PEAK_DECAY)
             var floor = level
             for (value in recent) floor = minOf(floor, value)
             recent[(hop % recent.size).toInt()] = level
@@ -105,7 +109,7 @@ class BeatDetector(sampleRate: Int, private val onBeat: (Beat) -> Unit) {
                     isOpen = false
                     done = true
                     length = hops
-                    strength = (loudest / peak).coerceIn(0f, 1f)
+                    strength = rate(loudest)
                 }
             }
             // The next one opens a hop later when it cuts this one off; its rise lasts longer than that.
@@ -116,6 +120,20 @@ class BeatDetector(sampleRate: Int, private val onBeat: (Beat) -> Unit) {
                 loudest = level
             }
             return done
+        }
+
+        /**
+         * Mastered music keeps its beats almost equally loud. Compared with the last ones, small
+         * differences become clear: the accent of a bar, or a verse after a chorus.
+         */
+        private fun rate(loudness: Float): Float {
+            before[beats++ % before.size] = loudness
+            val known = before.take(minOf(beats, before.size))
+            val softest = known.min()
+            val hardest = known.max()
+            val plain = (loudness / longPeak).coerceIn(0f, 1f)
+            if (hardest - softest < hardest * 0.08f) return plain
+            return (plain + (loudness - softest) / (hardest - softest)) / 2f
         }
     }
 
@@ -150,6 +168,8 @@ class BeatDetector(sampleRate: Int, private val onBeat: (Beat) -> Unit) {
         const val MS_PER_HOP = 1_000 / HOPS_PER_SECOND
         /** Halves in about 3.5 seconds, so a quiet verse is felt soon after a loud chorus. */
         const val PEAK_DECAY = 0.998f
+        /** Halves in about 14 seconds, so a verse stays softer than the chorus before it. */
+        const val LONG_PEAK_DECAY = 0.9995f
         const val SILENCE = 0.004f
     }
 }
