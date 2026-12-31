@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Player Styles (Koda port):** Editorial, Gesture, Canvas, Bento, Sticker, Morph, Dial and Hero next to the Classic player. Pick one in Settings → Now Playing, or by holding the cover in any of the new styles.
 - **Spin (Koda port):** A spinning cover drum, opened from the dice button on Home, that picks what plays next.
 - **Song options in the player:** A ⋮ button for playlists, queue, download, album, artist, ringtone, delete and details.
+- **Faster YouTube songs:** Songs start in about a second instead of several, and the next two are looked up ahead so skipping is quick.
 - **Copy link:** The share sheet copies the song's YouTube Music link. Local files are matched by title, artist and length.
 - **Artist pages:** Photo, story, monthly listeners, top songs, albums, singles, videos and similar artists from YouTube Music, above what is in the library.
 - **YouTube links:** Settings → YouTube shows whether YouTube Music links open in PixelPlayer and leads to Android's switch for it.
@@ -49,6 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **InnerTube Client:** Extended with charts, history, song radio, playlist paging, home-mix summaries and anonymous fallback pools.
 
 ### Fixed
+- YouTube songs that kept loading or never started: they were requested in a way YouTube slows down.
+- YouTube songs that showed up without their album or artist.
+- Opening an artist or album from the page of another one showed the old page, and links opened behind the player.
 - Tapping the cover of a YouTube song without a known album opened one page with all such songs. Its real album is looked up now.
 - The player could stay half open after swiping back.
 - **Share sheet:** Opens at once. Its QR code was drawn as up to 100,000 pieces in every frame, which froze the app for seconds, and NFC calls no longer hold up the screen.

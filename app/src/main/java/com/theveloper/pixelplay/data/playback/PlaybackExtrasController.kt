@@ -66,6 +66,7 @@ class PlaybackExtrasController @Inject constructor(
 
     fun start(scope: CoroutineScope) {
         this.scope = scope
+        youTube.warmUpStreams()
         scope.launch {
             preferences.extras.collect { next ->
                 val previous = extras
@@ -89,6 +90,7 @@ class PlaybackExtrasController @Inject constructor(
     fun onTrackChanged() {
         retriedMediaId = null
         extendQueueIfEnding()
+        prepareNext()
         preloadNext()
         watchSponsorSegments()
     }
@@ -96,6 +98,7 @@ class PlaybackExtrasController @Inject constructor(
     /** The user edited the queue, turned repeat off, or playback reached its end. */
     fun onQueueChanged() {
         extendQueueIfEnding()
+        prepareNext()
     }
 
     fun release() {
@@ -143,6 +146,26 @@ class PlaybackExtrasController @Inject constructor(
         musicRepository.getSong(item.mediaId).first() ?: mediaMapper.resolveSongFromMediaItem(item)
 
     // --- Loading ahead ----------------------------------------------------------------------
+
+    /** Finds out where the next songs are right away, so skipping does not have to wait for it. */
+    private fun prepareNext() {
+        if (!::scope.isInitialized) return
+        val player = engine.masterPlayer
+        val timeline = player.currentTimeline
+        var index = player.currentMediaItemIndex
+        if (timeline.isEmpty) return
+        val videoIds = buildList {
+            repeat(PREPARED_SONGS) {
+                index = timeline.getNextWindowIndex(index, player.repeatMode, player.shuffleModeEnabled)
+                if (index == C.INDEX_UNSET) return@buildList
+                val uri = player.getMediaItemAt(index).localConfiguration?.uri ?: return@repeat
+                if (uri.scheme == "ytmusic") add(YtSongUri.videoId(uri.toString()))
+            }
+        }
+        if (videoIds.isNotEmpty()) scope.launch(Dispatchers.IO) {
+            videoIds.filter { streamCache.completeKey(it) == null }.forEach { youTube.prepareStream(it) }
+        }
+    }
 
     private fun preloadNext() {
         preloadJob?.cancel()
@@ -216,6 +239,7 @@ class PlaybackExtrasController @Inject constructor(
     companion object {
         private const val TAG = "PlaybackExtras"
         private const val REMAINING_BEFORE_RADIO = 2
+        private const val PREPARED_SONGS = 2
         private const val PRELOAD_DELAY_MS = 4_000L
         private const val BUFFERED_ENOUGH_MS = 45_000L
         private const val METERED_PRELOAD_BYTES = 512L * 1024L

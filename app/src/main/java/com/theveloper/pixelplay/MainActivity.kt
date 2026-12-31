@@ -427,8 +427,12 @@ class MainActivity : ComponentActivity() {
             } else {
                 playerViewModel.sendToast(getString(R.string.link_unknown))
             }
-            is AppLink.Theme -> _pendingNavigation.value = Screen.ThemeStudio.createRoute(link.code)
+            is AppLink.Theme -> {
+                playerViewModel.collapsePlayerSheet()
+                _pendingNavigation.value = Screen.ThemeStudio.createRoute(link.code)
+            }
             is AppLink.Search -> {
+                playerViewModel.collapsePlayerSheet()
                 playerViewModel.requestSearch(SearchRequest(query = link.query))
                 _pendingNavigation.value = Screen.Search.route
             }
@@ -460,8 +464,12 @@ class MainActivity : ComponentActivity() {
                 _pendingNavigation.value = Screen.Search.route
             }
         }
-        target.songs.firstOrNull()?.let {
-            playerViewModel.showAndPlaySong(it, target.songs)
+        val first = target.songs.firstOrNull()
+        if (first == null) {
+            // The page would open behind the player.
+            playerViewModel.collapsePlayerSheet()
+        } else {
+            playerViewModel.showAndPlaySong(first, target.songs)
             playerViewModel.showPlayer()
         }
     }

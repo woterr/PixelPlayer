@@ -30,6 +30,31 @@ class YouTubeSearchParserTest {
         ]}"""
     ).jsonObject
 
+    private fun menu(vararg pages: String) = """"menu":{"menuRenderer":{"items":[${
+        pages.joinToString { """{"menuNavigationItemRenderer":{"navigationEndpoint":{"browseEndpoint":{"browseId":"$it"}}}}""" }
+    }]}}"""
+
+    @Test
+    fun `a row without links takes its album and artist from the menu`() {
+        fun parse(subtitle: String, vararg pages: String) = client.parseSongRows(
+            Json.parseToJsonElement("""{"contents":[${row("In the End", subtitle, """"playlistItemData":{"videoId":"abcdefghijk"},${menu(*pages)}""")}]}""").jsonObject,
+        ).single()
+
+        val song = parse("""{"text":"Linkin Park"},{"text":" • "},{"text":"1999"},{"text":" • "},{"text":"3:37"}""", "MPREb_1", "UClp", "MPTCx")
+        assertThat(song.album).isEqualTo("1999")
+        assertThat(song.albumBrowseId).isEqualTo("MPREb_1")
+        assertThat(song.artists).containsExactly(YouTubeArtistCredit("Linkin Park", "UClp"))
+        assertThat(song.durationSeconds).isEqualTo(217)
+
+        val video = parse("""{"text":"Linkin Park"},{"text":" • "},{"text":"3:37"}""", "UClp")
+        assertThat(video.album).isNull()
+        assertThat(video.albumBrowseId).isNull()
+
+        val onAlbumPage = parse("""{"text":"612M plays"}""", "UClp")
+        assertThat(onAlbumPage.artists).isEmpty()
+        assertThat(onAlbumPage.artist).isNotEqualTo("612M plays")
+    }
+
     @Test
     fun `an album that carries a video id is not listed as a song`() {
         val songs = client.parseSongRows(root)

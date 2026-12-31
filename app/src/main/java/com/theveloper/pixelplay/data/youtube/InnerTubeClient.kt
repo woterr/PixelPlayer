@@ -1168,6 +1168,39 @@ class InnerTubeClient @Inject constructor(
         )
     }
 
+    private fun partsOf(runs: List<JsonObject>): List<String> =
+        runs.joinToString("") { it.string("text").orEmpty() }.split('•').map(String::trim).filter(String::isNotEmpty)
+
+    /** What a list row says under its title, one entry for each fact. */
+    private fun partsOf(row: JsonObject): List<String> = row.array("flexColumns").orEmpty().drop(1).flatMap { column ->
+        partsOf(
+            column.asObject()?.obj("musicResponsiveListItemFlexColumnRenderer")?.obj("text")?.array("runs")
+                ?.mapNotNull { it.asObject() }.orEmpty(),
+        )
+    }
+
+    /** Some visitors get rows whose text has no links. The row's menu still has them. */
+    private fun Credits.orFromMenu(renderer: JsonObject, parts: List<String> = partsOf(renderer)): Credits {
+        if (artists.isNotEmpty() && albumBrowseId != null) return this
+        val pages = renderer.obj("menu")?.obj("menuRenderer")?.array("items").orEmpty().mapNotNull {
+            it.asObject()?.obj("menuNavigationItemRenderer")?.obj("navigationEndpoint")?.obj("browseEndpoint")?.string("browseId")
+        }
+        val artistAt = parts.indexOfFirst { it.isLikelyArtist() }
+        val artistName = parts.getOrNull(artistAt)
+        val albumId = pages.firstOrNull { it.startsWith("MPRE") }
+        // The album follows the artist, and the length follows the album.
+        val albumName = parts.getOrNull(artistAt + 1)?.takeIf { artistAt >= 0 && it.isNotEmpty() && (':' !in it || parseDuration(it) == null) }
+        val artistIds = pages.filter { it.startsWith("UC") }.distinct()
+        return Credits(
+            // A menu with several artists does not say which is which.
+            artists = artists.ifEmpty {
+                if (artistName != null && artistIds.size == 1) listOf(YouTubeArtistCredit(artistName, artistIds.single())) else emptyList()
+            },
+            album = album ?: albumName.takeIf { albumId != null },
+            albumBrowseId = albumBrowseId ?: albumId.takeIf { albumName != null },
+        )
+    }
+
     private fun parseSong(renderer: JsonObject): YouTubeTrack? {
         val videoId = directWatchVideoId(renderer)
             ?: findString(renderer, "videoId")
@@ -1198,12 +1231,12 @@ class InnerTubeClient @Inject constructor(
         val allDetails = detailRuns + fixedRuns +
             renderer.obj("subtitle")?.array("runs")?.mapNotNull { it.asObject() }.orEmpty()
 
-        val credits = creditsOf(allDetails)
+        val credits = creditsOf(allDetails).orFromMenu(renderer)
         val artist = credits.artists.firstOrNull()?.name
             ?: allDetails.mapNotNull { it.string("text") }.firstOrNull { it.isLikelyArtist() }
             ?: "Unknown artist"
         val duration = allDetails.mapNotNull { it.string("text") }
-            .firstNotNullOfOrNull(::parseDuration)
+            .filter { ':' in it }.firstNotNullOfOrNull(::parseDuration)
             ?: renderer.string("lengthSeconds")?.toIntOrNull()
         return YouTubeTrack(
             videoId, title, artist, credits.album, extractArtwork(renderer), duration, credits.artists, credits.albumBrowseId,
@@ -1223,11 +1256,11 @@ class InnerTubeClient @Inject constructor(
             ?: renderer.obj("title")?.string("simpleText")?.trim()?.takeIf { it.isNotBlank() }
             ?: return null
         val details = renderer.obj("subtitle")?.array("runs")?.mapNotNull { it.asObject() }.orEmpty()
-        val credits = creditsOf(details)
+        val credits = creditsOf(details).orFromMenu(renderer, partsOf(details))
         val artist = credits.artists.firstOrNull()?.name
             ?: details.mapNotNull { it.string("text") }.firstOrNull { it.isLikelyArtist() }
             ?: "Unknown artist"
-        val duration = details.mapNotNull { it.string("text") }.firstNotNullOfOrNull(::parseDuration)
+        val duration = details.mapNotNull { it.string("text") }.filter { ':' in it }.firstNotNullOfOrNull(::parseDuration)
         return YouTubeTrack(
             videoId, title, artist, credits.album, extractArtwork(renderer), duration, credits.artists, credits.albumBrowseId,
         )
@@ -1244,11 +1277,11 @@ class InnerTubeClient @Inject constructor(
             ?: renderer.obj("title")?.string("simpleText")?.trim()?.takeIf { it.isNotBlank() }
             ?: return null
         val details = renderer.obj("subtitle")?.array("runs")?.mapNotNull { it.asObject() }.orEmpty()
-        val credits = creditsOf(details)
+        val credits = creditsOf(details).orFromMenu(renderer, partsOf(details))
         val artist = credits.artists.firstOrNull()?.name
             ?: details.mapNotNull { it.string("text") }.firstOrNull { it.isLikelyArtist() }
             ?: "Unknown artist"
-        val duration = details.mapNotNull { it.string("text") }.firstNotNullOfOrNull(::parseDuration)
+        val duration = details.mapNotNull { it.string("text") }.filter { ':' in it }.firstNotNullOfOrNull(::parseDuration)
         return YouTubeTrack(
             videoId, title, artist, credits.album, extractArtwork(renderer), duration, credits.artists, credits.albumBrowseId,
         )
@@ -1262,6 +1295,7 @@ class InnerTubeClient @Inject constructor(
                 ?.trim()?.takeIf { it.isNotBlank() }
             ?: return null
         val credits = creditsOf(renderer.obj("longBylineText")?.array("runs")?.mapNotNull { it.asObject() }.orEmpty())
+            .let { it.orFromMenu(renderer, partsOf(renderer.obj("longBylineText")?.array("runs")?.mapNotNull { run -> run.asObject() }.orEmpty())) }
         val artist = credits.artists.firstOrNull()?.name
             ?: renderer.obj("longBylineText")?.array("runs")?.firstOrNull()?.asObject()?.string("text")
             ?: renderer.obj("shortBylineText")?.array("runs")
@@ -1360,10 +1394,12 @@ class InnerTubeClient @Inject constructor(
     }
 }
 
+private val COUNTED = Regex(""" views|^\d[\d.,]*\s?[KMB]? plays?$""", RegexOption.IGNORE_CASE)
+
 private fun String.isLikelyArtist(): Boolean {
     val value = trim()
     if (value.isEmpty() || value.length > 80) return false
-    if (value.all { it.isDigit() } || value.contains(" views", ignoreCase = true)) return false
+    if (value.all { it.isDigit() } || COUNTED.containsMatchIn(value)) return false
     val lower = value.lowercase()
     return lower !in setOf("song", "video", "album", "single", "ep", "playlist")
 }

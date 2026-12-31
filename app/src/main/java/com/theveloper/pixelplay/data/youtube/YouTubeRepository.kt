@@ -66,6 +66,12 @@ class YouTubeRepository @Inject constructor(
         )
     }
 
+    /** Looks up where a song is before it is needed. */
+    suspend fun prepareStream(videoId: String) =
+        extractor.prepare(videoId, runCatching { preferOpus.first() }.getOrDefault(false))
+
+    fun warmUpStreams() = extractor.preWarm()
+
     suspend fun resolveStream(song: Song): YouTubeAudioStream? {
         val videoId = song.youTubeId ?: return null
         return resolveStream(videoId)

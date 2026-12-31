@@ -32,7 +32,11 @@ import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import com.theveloper.pixelplay.data.youtube.FULL_SPEED_RANGE
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.mp3.Mp3Extractor
 import androidx.media3.extractor.flac.FlacExtractor
@@ -1165,7 +1169,7 @@ class DualPlayerEngine @Inject constructor(
         val loadControl = buildAdaptiveLoadControl()
 
         return ExoPlayer.Builder(context, renderersFactory)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(resolvingFactory, extractorsFactory))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(resolvingFactory, extractorsFactory).setLoadErrorHandlingPolicy(refusedStreamPolicy))
             .setLoadControl(loadControl)
             .build().apply {
             setAudioAttributes(audioAttributes, false)
@@ -1266,10 +1270,26 @@ class DualPlayerEngine @Inject constructor(
         }
         return dataSpec.buildUpon()
             .setUri(stream.url.toUri())
-            .setHttpRequestHeaders(dataSpec.httpRequestHeaders + stream.requestHeaders)
+            // The player puts its own range in place of this one when it starts further in.
+            .setHttpRequestHeaders(dataSpec.httpRequestHeaders + stream.requestHeaders + ("Range" to FULL_SPEED_RANGE))
             // Without an itag two renditions could mix in one entry, so do not store those.
             .setKey(stream.itag?.let { streamCache.key(videoId, "$it-${stream.contentLength ?: 0}") })
             .build()
+    }
+
+    /** A refused YouTube address is looked up again at once, not tried three more times first. */
+    private val refusedStreamPolicy = object : DefaultLoadErrorHandlingPolicy() {
+        override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+            val code = (loadErrorInfo.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+            val uri = loadErrorInfo.loadEventInfo.dataSpec.uri
+            if ((code == 403 || code == 410) && uri.scheme == "ytmusic" && loadErrorInfo.errorCount <= 2) {
+                val videoId = YtSongUri.videoId(uri.toString())
+                Timber.tag("DualPlayerEngine").w("YouTube refused the address of %s (%d); looking again", videoId, code)
+                youTubeRepository.invalidateStream(videoId)
+                return 0L
+            }
+            return super.getRetryDelayMsFor(loadErrorInfo)
+        }
     }
 
     private fun getOrCreateAuxiliaryPlayer(): ExoPlayer {
@@ -1449,7 +1469,9 @@ class DualPlayerEngine @Inject constructor(
             settings.streamingQuality
         }
 
+        // Most songs are not found in lossless; have YouTube's answer ready for those.
         val resolved = runBlocking(Dispatchers.IO) {
+            youTubeRepository.prepareStream(videoId)
             withTimeoutOrNull(LOSSLESS_RESOLVE_BUDGET_MS) {
                 runCatching {
                     losslessMusicApi.resolveStream(
