@@ -18,15 +18,30 @@ class NfcTagWriter(private val activity: Activity) {
     val isSupported: Boolean get() = adapter != null
     val isOn: Boolean get() = adapter?.isEnabled == true
 
+    /** The writing asked for last, null when stopped. */
+    @Volatile
+    private var current: NdefMessage? = null
+
     /** [onResult] comes on a background thread; writing stays on until [stop], so a miss can be retried. */
     fun start(link: String, onResult: (Result) -> Unit) {
         val message = NdefMessage(NdefRecord.createUri(link))
-        adapter?.enableReaderMode(activity, { tag -> onResult(write(tag, message)) }, TAG_TYPES, null)
+        current = message
+        nfcCalls.execute {
+            // Stopped again before its turn came.
+            if (current !== message) return@execute
+            try {
+                adapter?.enableReaderMode(activity, { tag -> onResult(write(tag, message)) }, TAG_TYPES, null)
+            } catch (e: RuntimeException) {
+                Timber.w(e, "Could not start writing NFC tags")
+                onResult(Result.FAILED)
+            }
+        }
     }
 
     fun stop() {
+        current = null
         // Throws when the activity is already gone, which also ends reader mode.
-        runCatching { adapter?.disableReaderMode(activity) }
+        nfcCalls.execute { runCatching { adapter?.disableReaderMode(activity) } }
     }
 
     private fun write(tag: Tag, message: NdefMessage): Result = try {

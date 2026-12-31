@@ -10,7 +10,6 @@ import android.nfc.cardemulation.CardEmulation
 import android.nfc.cardemulation.HostApduService
 import android.os.Build
 import android.os.Bundle
-import java.util.concurrent.Executors
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,8 +45,6 @@ class TapToShare(private val activity: Activity) {
         offered = null
         val nfc = adapter ?: return
         nfcCalls.execute {
-            // Shared again already, as when the link changed.
-            if (offered != null) return@execute
             runCatching { CardEmulation.getInstance(nfc).unsetPreferredService(activity) }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                 runCatching { nfc.resetDiscoveryTechnology(activity) }
@@ -56,9 +53,6 @@ class TapToShare(private val activity: Activity) {
     }
 
     companion object {
-        /** The NFC service can take seconds to answer. One thread, so start and stop keep their order. */
-        private val nfcCalls = Executors.newSingleThreadExecutor { Thread(it, "tap-to-share").apply { isDaemon = true } }
-
         /** Null while nothing is shared, and other phones then find nothing here. */
         @Volatile
         internal var offered: ByteArray? = null

@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Share sheet:** Opens at once. Its QR code was drawn as up to 100,000 pieces in every frame, which froze the app for seconds, and NFC calls no longer hold up the screen.
+- **NFC tags:** Writing a tag from the share sheet no longer closes the app.
 - **Player colors:** The player no longer stays in the app's colors after a start.
 - **Search:** Several words now match in any order across title, artist and album; accents, apostrophes and punctuation no longer matter; Hindi and other scripts match whole words; the best match is listed first. Pressing search keeps what was typed instead of replacing it with an earlier search, and the search no longer stays in its loading state.
 - **Lyrics Search:** LRCLIB exact lookups no longer send a blank album or an out-of-range duration, which made lyrics searches for newly downloaded tracks fail with HTTP 400. Tracks whose duration is still unresolved are now matched by title and artist instead of being discarded.
