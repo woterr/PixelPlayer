@@ -457,6 +457,7 @@ fun SearchScreen(
                     )
                 }
 
+                com.theveloper.pixelplay.presentation.components.RecognizeSongButton()
                 FilledIconButton(
                     modifier = Modifier.padding(bottom = 2.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(

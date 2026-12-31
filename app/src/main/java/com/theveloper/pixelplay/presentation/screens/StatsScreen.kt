@@ -359,6 +359,7 @@ fun StatsScreen(
                         onBackClick = { navController.popBackStack() },
                         containerColor = Color.Transparent,
                         actions = {
+                            com.theveloper.pixelplay.presentation.components.recap.RecapButton()
                             FilledIconButton(
                                 modifier = Modifier
                                     .padding(end = 12.dp),
